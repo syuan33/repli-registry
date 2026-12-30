@@ -223,61 +223,88 @@ const stripDots = (h) => h.toLowerCase().replace(/\.+$/, '');
 const isPlaceholder = (h) => h === 'example.com' || h.endsWith('.example.com') || h === 'example.org' || h.endsWith('.example.org') || h === 'invalid' || h.endsWith('.invalid');
 const numericLabel = /^(0x[0-9a-f]*|[0-9]+)$/i;
 
-function classifyHost(raw, inUrl) {
+// A host name, as written in a URL, ends at the first character outside the host alphabet.
+const cutHost = (h) => /^[A-Za-z0-9._-]*/.exec(h)[0];
+
+// host (already cut) of a URL -> rule id or null
+function classifyUrlHost(raw) {
   const h = stripDots(raw);
   if (!h) return null;
-  if (h.startsWith('[') || h.includes(':')) return 'ip-literal';
   const labels = h.split('.');
-  if (inUrl) {
-    if (labels.length <= 4 && labels.every((l) => numericLabel.test(l))) return 'ip-literal';
-  } else if (labels.length === 4 && labels.every((l) => /^\d{1,3}$/.test(l))) {
-    return 'ip-literal';
-  }
+  if (labels.length <= 4 && labels.every((l) => numericLabel.test(l))) return 'ip-literal';
   if (isPlaceholder(h)) return null;
-  if (h === 'localhost' || PRIVATE_SUFFIXES.some((s) => h.endsWith(s))) return 'private-host';
-  if (inUrl && !h.includes('.')) return 'private-host';
+  if (h === 'localhost' || PRIVATE_SUFFIXES.some((x) => h.endsWith(x))) return 'private-host';
+  if (!h.includes('.')) return 'private-host';
   return null;
 }
 
-// URL-looking pieces: scheme:/ or scheme:// (one slash only for the special schemes), and scheme-relative //host
+// URL-looking pieces: scheme:// (any scheme), scheme:/ and scheme: for the special schemes, and scheme-relative //host
 function urlCandidates(v) {
   const out = [];
   for (const m of v.matchAll(/\b([a-z][a-z0-9+.-]{0,31}):(\/{1,8})[^\s"'<>]{0,2048}/gi)) {
     if (m[2].length === 1 && !SPECIAL_SCHEMES.includes(m[1].toLowerCase())) continue;
     out.push(m[0]);
   }
+  for (const m of v.matchAll(/\b(?:https?|ftp|wss?):(?![\s/\\])[^\s"'<>]{1,2048}/gi)) out.push(m[0]);
   for (const m of v.matchAll(/(?:^|[\s"'(=,;<>[])(\/\/[^\s"'<>]{1,2048})/g)) out.push(`https:${m[1]}`);
   return out;
 }
-function manualHost(c) {
+// the host of a candidate as a URL reads it: after the scheme and slashes, after any userinfo, up to the first
+// character outside the host alphabet; a bracketed or colon-led host is an IP literal
+function candidateHosts(c, add) {
   const m = /^[a-z][a-z0-9+.-]*:\/*([^\s]*)$/i.exec(c);
-  if (!m) return null;
-  let auth = m[1].split(/[/\\?#]/)[0];
-  const at = auth.lastIndexOf('@');
-  if (at >= 0) auth = auth.slice(at + 1);
-  if (auth.startsWith('[')) return `:${auth.slice(1).split(']')[0]}`;
-  return auth.replace(/:\d*$/, '');
+  if (m) {
+    let auth = m[1].split(/[/\\?#]/)[0];
+    const at = auth.lastIndexOf('@');
+    if (at >= 0) auth = auth.slice(at + 1);
+    if (auth.startsWith('[') || auth.startsWith(':')) add('ip-literal');
+    else add(classifyUrlHost(cutHost(auth)));
+  }
+  try {
+    const host = new URL(c).hostname;
+    if (host.startsWith('[')) add('ip-literal');
+    else add(classifyUrlHost(cutHost(host)));
+  } catch (_e) { /* the manual reading stands */ }
 }
 
+// a real IPv6 shape: hex groups with at most one "::" and 8 groups, or fewer with "::"; never a time or a ratio
+function realIpv6(tok) {
+  if (!/^[0-9a-f:.]+$/i.test(tok) || (tok.match(/:/g) || []).length < 2 || tok.includes(':::')) return false;
+  let t = tok;
+  let extra = 0;
+  const lastColon = t.lastIndexOf(':');
+  const tail = t.slice(lastColon + 1);
+  if (tail.includes('.')) {
+    const o = tail.split('.');
+    if (o.length !== 4 || !o.every((x) => /^\d{1,3}$/.test(x) && Number(x) <= 255)) return false;
+    t = t.slice(0, lastColon + 1) + '0';
+    extra = 1;
+  }
+  const parts = t.split('::');
+  if (parts.length > 2) return false;
+  const groups = (x) => (x === '' ? [] : x.split(':'));
+  const all = parts.flatMap(groups);
+  if (!all.every((g) => /^[0-9a-f]{1,4}$/i.test(g))) return false;
+  const n = all.length + extra;
+  return parts.length === 2 ? n >= 1 && n <= 7 : n === 8;
+}
+const IPV4_RE = /(?<![A-Za-z0-9_.-])((?:\d{1,3}\.){3}\d{1,3})(?![A-Za-z0-9_-]|\.\d)/g;
+const PRIVATE_NAME_RE = new RegExp(`(?<![A-Za-z0-9_./-])(?:[A-Za-z0-9_-]{1,63}\\.){1,8}(?:${PRIVATE_SUFFIXES.map((x) => x.slice(1).replace(/\./g, '\\.')).join('|')})(?!\\.?[A-Za-z0-9_-])`, 'gi');
+
 function hostRules(v, out) {
+  const add = (r) => { if (r) out.add(r); };
   let rest = v;
   for (const c of urlCandidates(v)) {
-    const hosts = [manualHost(c)];
-    try { hosts.push(new URL(c).hostname); } catch (_e) { /* the manual reading stands */ }
-    for (const host of hosts) {
-      const r = host ? classifyHost(host, true) : null;
-      if (r) out.add(r);
-    }
+    candidateHosts(c, add);
     rest = rest.split(c).join(' ');
   }
+  for (const m of rest.matchAll(IPV4_RE)) if (m[1].split('.').every((x) => Number(x) <= 255)) out.add('ip-literal');
+  if (PRIVATE_NAME_RE.test(rest)) out.add('private-host');
+  PRIVATE_NAME_RE.lastIndex = 0;
   for (let tok of rest.split(/[\s,;"'<>(){}]+/)) {
     if (!tok || tok.includes('/')) continue;
-    tok = tok.replace(/^\[|\]$/g, '');
-    const colons = (tok.match(/:/g) || []).length;
-    if (colons >= 2 && /^[0-9a-f:.]+$/i.test(tok)) { out.add('ip-literal'); continue; }
-    if (colons === 1) tok = tok.replace(/:\d+$/, '');
-    const r = classifyHost(tok, false);
-    if (r === 'ip-literal' || (r === 'private-host' && tok.includes('.'))) out.add(r);
+    tok = tok.replace(/^\[+|[\].,;:!?]+$/g, '');
+    if (realIpv6(tok)) out.add('ip-literal');
   }
 }
 

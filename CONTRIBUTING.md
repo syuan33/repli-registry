@@ -34,6 +34,8 @@ primitive that is not runnable is refused.
   `example.org` and `.invalid` are always allowed. The host scan is by name only: it does not resolve DNS, so a public-looking name can still point somewhere private. The maintainer and the installer still read the URLs. IP literals in any form, `localhost`, single-label names and the names ending in `.local`, `.internal`,
   `.lan`, `.home.arpa`, `.ts.net` and `.localhost` are refused.
 
+The scan is deliberately blunt, so it still refuses some harmless text: a comment-like `//TODO` (read as a scheme-relative host), a four-part number such as the version `1.2.3.4`, and a name that ends in a private suffix, such as a file called `notes.local`. Rewrite the text, for example `version 1.2.3`, if you meet one of these.
+
 ## What the check does, and does not do
 
 `scripts/check.js` is one script with no dependencies. It reads your files as data and executes nothing. It
