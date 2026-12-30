@@ -53,12 +53,15 @@ test('CONTRIBUTING: the usage threshold has no automation and meeting it publish
   assert.match(t, /no automation|not automated|by hand|manually/i);
 });
 
-test('CONTRIBUTING: a model step can still be refused as sensitive-egress on an installer host with a remote model', () => {
+test('CONTRIBUTING: model steps are accepted, must show model-egress, and a remote-model host refuses them when fed sensitive data', () => {
   const t = read('CONTRIBUTING.md');
   assert.match(t, /model step/i);
-  assert.match(t, /sensitive-egress/);
+  assert.match(t, /model-egress/);
   assert.match(t, /remote model/i);
+  assert.match(t, /sensitive data/i);
+  assert.match(t, /at most two model steps|two model steps/i);
   assert.match(t, /does not replace[^.\n]*workflow install/i);
+  assert.match(t, /host whose model is remote[^.\n]*refuse[^.\n]*install|remote model[^.\n]*refuse[^.\n]*install/i);
 });
 
 test('CONTRIBUTING: bridge/call, shortcut/request and records query primitives are refused in this version', () => {

@@ -262,24 +262,71 @@ const modelEntry = () => ({
   ...h.baseEntry(),
   primitives: [{ id: 'model/summarize', version: '1.0.0' }, { id: 'work-fs/read', version: '1.0.0' }],
   permissions: ['network', 'storage'],
-  'side-effects': ['none'],
+  'side-effects': ['model-egress', 'none'],
 });
-test('two model steps are not refused as too many; the snapshot makes any model step egress, so the installer rule is sensitive-egress', () => {
+// M2: shared workflows with model steps are accepted (cap of 2 kept). The snapshot gives model/summarize the
+// permission "network" and the side-effect "none", so by itself an entry would not show that data may go to a
+// model. The checker therefore derives one explicit side-effect value, "model-egress", for any model step, and
+// entry.json must list it. On a host whose model is remote the installer still refuses such a workflow when it
+// feeds the model sensitive data; this checker does not replace 'workflow install'.
+test('two model steps fed by a sensitive read are accepted', () => {
   const res = h.run(h.good({ 'workflow.json': modelNodes(2), 'entry.json': modelEntry() }).root);
-  assert.ok(!h.rulesOf(res).includes('too-many-model-nodes'));
-  assert.ok(h.rulesOf(res).includes('sensitive-egress'), JSON.stringify(h.rulesOf(res)));
+  assert.deepEqual(res.refusals, []);
+  assert.equal(res.ok, true);
+});
+test('one model step fed by a sensitive read is accepted (the old sensitive-egress refusal is gone for model steps)', () => {
+  const res = h.run(h.good({ 'workflow.json': modelNodes(1), 'entry.json': modelEntry() }).root);
+  assert.deepEqual(res.refusals, []);
 });
 test('workflow.json refused: too-many-model-nodes (3 model steps)', () => {
   expectRule('too-many-model-nodes', h.good({ 'workflow.json': modelNodes(3), 'entry.json': modelEntry() }).root);
 });
-test('workflow.json refused: sensitive-egress (a model step is egress and its text comes from a sensitive step)', () => {
-  expectRule('sensitive-egress', h.good({ 'workflow.json': modelNodes(1), 'entry.json': modelEntry() }).root);
+test('entry refused: a model step without "model-egress" in side-effects (the model permission alone hides the egress)', () => {
+  const e = modelEntry();
+  e['side-effects'] = ['none'];
+  expectRule('entry-side-effects-mismatch', h.good({ 'workflow.json': modelNodes(1), 'entry.json': e }).root);
 });
-// Note: model/summarize and model/extract are egress:true in the snapshot, and every text source (work-fs/read,
-// work-fs/list, a run input, or anything derived from them) is sensitive, so a model step is always refused as
-// sensitive-egress by the installer rules. On an installer host the installer still decides; this checker does
-// not replace 'workflow install'. The other egress primitives (media/*) have no input port and no runtime param:
-test('the media egress primitives have no input port and no runtime param, so only model steps can reach sensitive-egress', () => {
+test('entry refused: a model step without the network permission', () => {
+  const e = modelEntry();
+  e.permissions = ['storage'];
+  expectRule('entry-permissions-mismatch', h.good({ 'workflow.json': modelNodes(1), 'entry.json': e }).root);
+});
+test('entry refused: "model-egress" claimed for a workflow with no model step', () => {
+  const e = h.baseEntry();
+  e['side-effects'] = ['model-egress', 'none'];
+  expectRule('entry-side-effects-mismatch', h.good({ 'entry.json': e }).root);
+});
+test('model-egress is a single explicit value: it appears once, next to the primitive side effects', () => {
+  const e = modelEntry();
+  e['side-effects'] = ['model-egress', 'model-egress', 'none'];
+  expectRule('entry-side-effects-mismatch', h.good({ 'workflow.json': modelNodes(1), 'entry.json': e }).root);
+});
+// every other egress refusal stays: a non-model egress step that receives sensitive data is refused
+test('guard: a non-model egress primitive fed by a sensitive read is still refused as sensitive-egress', () => {
+  const f = altSnapshot((sn) => { prim(sn, 'media/fetch').inputs = { text: 'text' }; });
+  const w = {
+    name: h.NAME,
+    nodes: [{ id: 'read', primitive: 'work-fs/read', params: { path: 'notes.txt' } }, { id: 'fetch', primitive: 'media/fetch', params: { url: 'https://example.com/a' } }],
+    edges: [{ from: 'read.content', to: 'fetch.text' }],
+  };
+  const e = { ...h.baseEntry(), primitives: [{ id: 'media/fetch', version: '1.0.0' }, { id: 'work-fs/read', version: '1.0.0' }], permissions: ['network', 'storage'], 'side-effects': ['local-artifact', 'none'] };
+  expectRule('sensitive-egress', h.good({ 'workflow.json': w, 'entry.json': e }).root, { snapshot: f });
+});
+test('guard: a non-model egress primitive fed from a run input is still refused as sensitive-egress', () => {
+  const f = altSnapshot((sn) => { prim(sn, 'media/fetch').inputs = { text: 'text' }; });
+  const w = {
+    name: h.NAME,
+    inputs: { t: { type: 'string', max: 100 } },
+    nodes: [{ id: 'fetch', primitive: 'media/fetch', params: { url: 'https://example.com/a' } }],
+    edges: [{ from: 'input.t', to: 'fetch.text' }],
+  };
+  expectRule('sensitive-egress', h.good({ 'workflow.json': w }).root, { snapshot: f });
+});
+test('guard: only model steps are exempt, decided by the snapshot host-requirement, not by a name', () => {
+  const f = altSnapshot((sn) => { prim(sn, 'model/summarize')['host-requirement'] = 'none'; });
+  expectRule('sensitive-egress', h.good({ 'workflow.json': modelNodes(1), 'entry.json': modelEntry() }).root, { snapshot: f });
+});
+test('the media egress primitives have no input port and no runtime param, so sensitive-egress cannot be reached with the current snapshot', () => {
   const snap = h.check.loadSnapshot(h.SNAPSHOT);
   assert.ok(snap, 'snapshot loads');
   const reachable = [...snap.primitives.values()].filter((p) => p.egress && p.runnable && !/^(bridge|shortcut|records)\//.test(p.id) && p['host-requirement'] !== 'model');
