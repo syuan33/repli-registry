@@ -42,9 +42,11 @@ states, that `entry.json` equals what the workflow derives, that names match the
 literal. A refusal names the file, the rule and the location. A refusal never prints the matched text, because
 the logs are public.
 
-The check does not replace `repli-lite workflow install` on the installer's host. The installer decides there:
-for example, a model step can still be refused as `sensitive-egress` on a host with a remote model, and the
-installer still derives and pins the workflow.
+The check does not replace `repli-lite workflow install` on the installer's host. The installer decides there, and it still derives and pins the workflow.
+
+## Model steps
+
+A workflow may use at most two model steps. A model step may send data to a model, and the registry's own permission and side-effect values for it ("network", "none") do not show that. So the checker derives an explicit side effect, `model-egress`, for any workflow with a model step, and `entry.json` must list it in `side-effects` (with the `network` permission). A host whose model is remote will refuse such a workflow at install when the workflow feeds the model sensitive data (a remote model is outside the host). A model step does not make any other egress acceptable: every other step that sends data out is still refused when it receives sensitive data.
 
 ## A green check is not approval
 

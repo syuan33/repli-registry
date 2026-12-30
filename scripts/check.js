@@ -24,6 +24,7 @@ const MAX_INPUTS = 8;
 const AUTHOR_RE = /^[a-z0-9][a-z0-9-]{0,38}$/;
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const NODE_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
+const MODEL_EGRESS = 'model-egress'; // the explicit side-effect entry.json must show for any model step
 const NOTICE = "This check does not replace 'repli-lite workflow install' on the installer's host: the installer still validates the workflow there, and a maintainer still reads the files.";
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -321,6 +322,7 @@ function validDecl(d) {
     default: return true;
   }
 }
+const isModelSpec = (spec) => spec['host-requirement'] === 'model';
 const isBinding = (v) => isObj(v) && Object.keys(v).length === 1 && has(v, 'input');
 
 function endpoint(s, loc) {
@@ -381,7 +383,7 @@ function validateWorkflow(data, prims) {
     }
     nodes.push({ id: node.id, primitive: node.primitive, params });
   });
-  need(nodes.filter((n) => prims.get(n.primitive)['host-requirement'] === 'model').length <= MAX_MODEL_NODES, 'too-many-model-nodes', 'nodes');
+  need(nodes.filter((n) => isModelSpec(prims.get(n.primitive))).length <= MAX_MODEL_NODES, 'too-many-model-nodes', 'nodes');
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const fed = new Set();
@@ -436,7 +438,12 @@ function validateWorkflow(data, prims) {
     sensitive.set(n.id, prims.get(n.primitive)['data-class'] === 'sensitive' || Object.values(n.params).some(isBinding)
       || into.some((e) => e.from[0] === 'input' || sensitive.get(e.from[0])));
   }
-  need(edges.every((e) => !(prims.get(byId.get(e.to[0]).primitive).egress && (e.from[0] === 'input' || sensitive.get(e.from[0])))), 'sensitive-egress', 'edges');
+  // model steps are the one accepted egress (M2): entry.json must show model-egress, and an installer host whose
+  // model is remote still refuses a workflow that feeds it sensitive data
+  need(edges.every((e) => {
+    const spec = prims.get(byId.get(e.to[0]).primitive);
+    return !(spec.egress && !isModelSpec(spec) && (e.from[0] === 'input' || sensitive.get(e.from[0])));
+  }), 'sensitive-egress', 'edges');
   need(nodes.every((n) => !(prims.get(n.primitive).egress && Object.values(n.params).some(isBinding))), 'sensitive-egress', 'nodes');
   return nodes;
 }
@@ -522,7 +529,7 @@ function checkWorkflowDir(root, author, name, prims, add) {
         const specs = ids.map((id) => prims.get(id));
         const derivedP = ids.map((id) => `${id}@${prims.get(id).version}`);
         const derivedPerm = [...new Set(specs.flatMap((s) => s.permissions))];
-        const derivedSide = [...new Set(specs.map((s) => s['side-effect']))];
+        const derivedSide = [...new Set([...specs.map((s) => s['side-effect']), ...(specs.some(isModelSpec) ? [MODEL_EGRESS] : [])])];
         if (!sameSet(en.primitives.map((p) => `${p.id}@${p.version}`), derivedP)) add(enFile, 'entry-primitives-mismatch', 'primitives');
         if (!sameSet(en.permissions, derivedPerm)) add(enFile, 'entry-permissions-mismatch', 'permissions');
         if (!sameSet(en['side-effects'], derivedSide)) add(enFile, 'entry-side-effects-mismatch', 'side-effects');
