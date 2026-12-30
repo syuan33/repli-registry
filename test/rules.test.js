@@ -264,28 +264,29 @@ const modelEntry = () => ({
   permissions: ['network', 'storage'],
   'side-effects': ['none'],
 });
-test('two model steps are accepted (the installer allows 2)', () => {
+test('two model steps are not refused as too many; the snapshot makes any model step egress, so the installer rule is sensitive-egress', () => {
   const res = h.run(h.good({ 'workflow.json': modelNodes(2), 'entry.json': modelEntry() }).root);
-  assert.deepEqual(res.refusals, []);
+  assert.ok(!h.rulesOf(res).includes('too-many-model-nodes'));
+  assert.ok(h.rulesOf(res).includes('sensitive-egress'), JSON.stringify(h.rulesOf(res)));
 });
 test('workflow.json refused: too-many-model-nodes (3 model steps)', () => {
   expectRule('too-many-model-nodes', h.good({ 'workflow.json': modelNodes(3), 'entry.json': modelEntry() }).root);
 });
-
-// sensitive-egress has no row on purpose. Note: a model step (model/summarize, model/extract) is egress:false in
-// the snapshot, but on an installer's host that has a remote model the installer may still refuse a workflow
-// with a model step as sensitive-egress. This checker cannot know that host, so it does not replace
-// 'workflow install'. The reason the checker has no row: the installer refuses it when sensitive data reaches an egress step,
-// but every egress primitive in the snapshot that a workflow may use (media/fetch, media/resolve, media/download)
-// has no input port and no runtime-settable parameter, and bridge/call, shortcut/request are refused here.
-test('sensitive-egress is unreachable: no allowed egress primitive has an input port or a runtime param', () => {
+test('workflow.json refused: sensitive-egress (a model step is egress and its text comes from a sensitive step)', () => {
+  expectRule('sensitive-egress', h.good({ 'workflow.json': modelNodes(1), 'entry.json': modelEntry() }).root);
+});
+// Note: model/summarize and model/extract are egress:true in the snapshot, and every text source (work-fs/read,
+// work-fs/list, a run input, or anything derived from them) is sensitive, so a model step is always refused as
+// sensitive-egress by the installer rules. On an installer host the installer still decides; this checker does
+// not replace 'workflow install'. The other egress primitives (media/*) have no input port and no runtime param:
+test('the media egress primitives have no input port and no runtime param, so only model steps can reach sensitive-egress', () => {
   const snap = h.check.loadSnapshot(h.SNAPSHOT);
   assert.ok(snap, 'snapshot loads');
   const reachable = [...snap.primitives.values()].filter((p) => p.egress && p.runnable && !/^(bridge|shortcut|records)\//.test(p.id) && p['host-requirement'] !== 'model');
   assert.ok(reachable.length >= 3);
   for (const p of reachable) {
-    assert.deepEqual(p.inputs, {}, `${p.id} inputs`);
-    assert.deepEqual(p['runtime-params'], {}, `${p.id} runtime-params`);
+    assert.equal(Object.keys(p.inputs).length, 0, `${p.id} inputs`);
+    assert.equal(Object.keys(p['runtime-params']).length, 0, `${p.id} runtime-params`);
   }
 });
 

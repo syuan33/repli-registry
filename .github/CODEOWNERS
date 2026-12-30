@@ -1,0 +1,8 @@
+# A green check is not approval. A maintainer must look at the changed file list of every PR and must
+# review any PR that touches .github, the checker or the snapshot. The check can be rewritten by a PR
+# (on: pull_request runs the workflow file the PR supplies), so these paths always need an owner.
+/.github/ @syuan33
+/scripts/ @syuan33
+/snapshot/ @syuan33
+/CONTRIBUTING.md @syuan33
+/README.md @syuan33
