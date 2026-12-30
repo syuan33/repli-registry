@@ -114,3 +114,11 @@ test('CONTRIBUTING states that the PR diff is taken against the base commit, so 
   assert.match(t, /behind[^.\n]*(main|base)[^.\n]*(refused|fails?|shows?)|(refused|fails?|shows?)[^.\n]*behind[^.\n]*(main|base)/i);
   assert.match(t, /base commit/i);
 });
+
+test('CONTRIBUTING says which harmless text the host scan still refuses', () => {
+  const t = read('CONTRIBUTING.md');
+  assert.match(t, /still refuse[sd]?/i);
+  assert.match(t, /\/\/TODO/);
+  assert.match(t, /1\.2\.3\.4/);
+  assert.match(t, /\.local/);
+});

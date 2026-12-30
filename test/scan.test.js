@@ -48,6 +48,20 @@ const PRIVATE_HOSTS = {
   'halfwidth-ideographic-dot': 'http://nas\uFF61lan/a',
   'fullwidth-letters': 'http://\uFF2C\uFF2F\uFF23\uFF21\uFF2C\uFF28\uFF2F\uFF33\uFF34/a',
   'bare-host-in-param': 'nas.lan',
+  'special-scheme-no-slashes': 'https:nas.lan/a',
+  'special-scheme-no-slashes-bare-host': 'http:nas.lan',
+  'in-parentheses': '(http://nas.lan)',
+  'in-square-brackets': '[http://nas.lan]',
+  'in-braces': '{http://nas.lan}',
+  'semicolon-after': 'http://nas.lan;',
+  'exclamation-after': 'http://nas.lan!',
+  'upper-case-then-paren': 'HTTP://NAS.LAN)',
+  'bare-with-exclamation': 'nas.lan!',
+  'bare-with-path': 'nas.lan/share',
+  'bare-in-a-sentence': 'see nas.lan, then',
+  'bare-after-equals': 'host=nas.lan',
+  'bare-with-port-and-comma': 'nas.lan:8080,',
+  'bare-comment-slashes': '//TODO',
   'backslash-after-host': 'https://nas.lan\\example.com/a',
   'percent-5c-after-host': 'https://nas.lan%5cexample.com/a',
   'percent-5C-upper-after-host': 'https://nas.lan%5Cexample.com/a',
@@ -89,6 +103,19 @@ const IPS = {
   'bare-ipv4': '10.0.0.5',
   'bare-ipv6': '2001:db8::1',
   'bare-ipv6-bracketed': '[2001:db8::1]',
+  'special-scheme-no-slashes': 'http:10.0.0.5',
+  'in-parentheses': '(http://10.0.0.5)',
+  'in-a-sentence': 'see http://10.0.0.5, then',
+  'after-server-equals': 'server=10.0.0.5',
+  'after-ip-equals': 'ip=10.0.0.5',
+  'bare-exclamation': '10.0.0.5!',
+  'bare-question': '10.0.0.5?',
+  'bare-cidr': '10.0.0.5/24',
+  'bare-in-parentheses': '(10.0.0.5)',
+  'bare-with-port': '10.0.0.5:8080',
+  'ipv6-in-a-sentence': 'at [2001:db8::1].',
+  'ipv6-with-exclamation': '2001:db8::1!',
+  'four-part-number-is-refused-by-design': 'version 1.2.3.4',
   'backslash-after-host': 'https://10.0.0.5\\example.com/a',
   'percent-5c-after-host': 'https://10.0.0.5%5cexample.com/a',
   'scheme-relative': '//10.0.0.5/a',
@@ -334,4 +361,36 @@ test('adversarial literals just under the cap are scanned in bounded time', () =
   assert.ok(ms < 3000, `took ${ms} ms`);
   assert.ok(h.run(noteIn('a://' + ':'.repeat(4000))).refusals.length > 0, 'and the scan really ran (not-implemented does not count)');
   assert.ok(h.rulesOf(h.run(noteIn('x'.repeat(4000)))).includes('invalid-shape'));
+});
+
+// P2-1: ordinary text with colons is not a host or an address
+const ORDINARY = [
+  'Note: x', 'Summary: notes', 'Input: text', 'Docs: https://docs.python.org/3/', 'Step 1: read the file',
+  'ratio 3:2:1', 'Runs at 12:30:45 daily', 'abc:def:123', 'C: drive', 'std::vector and Foo::bar',
+  'a: b, c: d', 'Time 9:05', 'Note: see the .local suffix', 'Result: 192 files', 'key: value: other',
+];
+for (const text of ORDINARY) {
+  test(`ordinary text with colons is accepted: ${text}`, () => {
+    const w = h.baseWorkflow();
+    w.description = text;
+    const e = h.baseEntry();
+    e.description = text;
+    const res = h.run(h.good({ 'workflow.json': w, 'entry.json': e }).root);
+    assert.deepEqual(res.refusals, []);
+  });
+}
+// public URLs in brackets or before punctuation stay accepted
+const PUBLIC_WRAPPED = [
+  '(https://example.com/a)', 'see https://media.example.net/a, then', '[https://example.org/x]', '{https://example.com}',
+  'https://example.com/a!', 'http://example.org;', 'HTTPS://EXAMPLE.COM)', 'https:example.com/a', 'see example.com/a, then',
+  'https://example.com/file.local', 'example.com/dir.internal/x',
+];
+for (const text of PUBLIC_WRAPPED) {
+  test(`public host in brackets or before punctuation is accepted: ${text}`, () => {
+    assert.deepEqual(h.run(inParam(text)).refusals, []);
+  });
+}
+test('a name that only contains a private suffix inside a longer public host is accepted', () => {
+  assert.deepEqual(h.run(inParam('nas.lan.example.com')).refusals, []);
+  assert.deepEqual(h.run(inParam('see x.local.example.org now')).refusals, []);
 });
