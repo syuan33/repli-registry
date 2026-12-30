@@ -1,0 +1,1 @@
+{"author":"syuan33","description":"Fetch the example audio file and store it in the shared folder","license":"Apache-2.0","primitives":[{"id":"media/fetch","version":"1.0.0"},{"id":"media/store","version":"1.0.0"}],"permissions":["network","storage"],"side-effects":["local-artifact"]}

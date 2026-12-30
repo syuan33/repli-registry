@@ -1,0 +1,1 @@
+{"name":"fetch-and-store","description":"Fetch the example audio file and store it in the shared folder","nodes":[{"id":"fetch","primitive":"media/fetch","params":{"url":"https://media.example.org/example.mp3"}},{"id":"store","primitive":"media/store"}],"edges":[{"from":"fetch.media","to":"store.media"}]}

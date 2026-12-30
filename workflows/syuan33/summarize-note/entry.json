@@ -1,0 +1,1 @@
+{"author":"syuan33","description":"Summarise notes.txt from the work folder","license":"Apache-2.0","primitives":[{"id":"text/summary","version":"1.0.0"},{"id":"work-fs/read","version":"1.0.0"}],"permissions":["storage"],"side-effects":["none"]}

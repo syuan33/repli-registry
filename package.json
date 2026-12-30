@@ -1,0 +1,6 @@
+{
+  "name": "repli-registry-checks",
+  "private": true,
+  "description": "Dependency-free checks for contributions to the REPLI registry",
+  "scripts": { "test": "node --test" }
+}
