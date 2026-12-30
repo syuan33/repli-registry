@@ -20,6 +20,18 @@ test('CONTRIBUTING states the layout, the PR-scope rule and that a green check i
   assert.match(t, /changed file list/i);
   assert.match(t, /\.github/);
   assert.match(t, /snapshot/i);
+  // the checker is named as a path a maintainer must review
+  assert.match(t, /maintainer[^.\n]*(must|should)[^.\n]*review[^.\n]*scripts\/check\.js|scripts\/check\.js[^.\n]*maintainer[^.\n]*review/i);
+});
+
+test('CONTRIBUTING says the host scan is by name only, resolves no DNS, and people still read the URLs', () => {
+  const t = read('CONTRIBUTING.md');
+  assert.match(t, /by name only/i);
+  assert.match(t, /(does not|never|no) (resolve|look ?up)[^.\n]*DNS|no DNS/i);
+  assert.match(t, /(maintainer|installer)[^.\n]*read[^.\n]*URLs?/i);
+  assert.match(t, /public host names? (are|is) allowed|allows? public host names?/i);
+  assert.match(t, /localhost/i);
+  assert.match(t, /IP (literal|address)/i);
 });
 
 test('CONTRIBUTING is honest about the limits of the check', () => {
@@ -28,7 +40,10 @@ test('CONTRIBUTING is honest about the limits of the check', () => {
   assert.match(t, /workflow install/);
   assert.match(t, /(PR|pull request)[^.\n]*(can|may)[^.\n]*(rewrite|change|edit)[^.\n]*(job|workflow file|check)/i, 'a PR can rewrite the job and show green');
   assert.match(t, /executes? nothing|never executes?|does not execute/i);
-  assert.doesNotMatch(t, /pull_request_target[^.\n]*(use|used|uses)\b(?![^.\n]*not)/i);
+  // pull_request_target may be mentioned only to say it is not used
+  for (const sentence of t.split(/(?<=[.!?])\s+|\n{2,}/).filter((x) => /pull_request_target/.test(x))) {
+    assert.match(sentence, /\b(not|never|no)\b/i, sentence);
+  }
 });
 
 test('CONTRIBUTING: the usage threshold has no automation and meeting it publishes nothing', () => {

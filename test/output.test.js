@@ -82,3 +82,88 @@ test('the CLI accepts --author and a --changed JSON file (the CI interface)', ()
   assert.equal(r.status, 1);
   assert.match(r.out, /path-not-allowed/);
 });
+
+// --- no leak on parse errors, wrong shapes and oversized files (workflow.json and entry.json) ---
+const LEAK_CASES = {
+  'workflow.json: invalid JSON holding a secret': [{ 'workflow.json': `{"name": "${SECRET}", "nodes": [` }, 'invalid-json'],
+  'workflow.json: invalid JSON, secret after the error point': [{ 'workflow.json': `{nope ${SECRET}` }, 'invalid-json'],
+  'workflow.json: a JSON array (wrong shape) holding a secret': [{ 'workflow.json': JSON.stringify([SECRET]) }, 'invalid-shape'],
+  'workflow.json: a JSON string (wrong shape)': [{ 'workflow.json': JSON.stringify(SECRET) }, 'invalid-shape'],
+  'workflow.json: oversized file starting with a secret': [{ 'workflow.json': SECRET + ' '.repeat(65600) }, 'file-too-large'],
+  'workflow.json: duplicate keys': [{ 'workflow.json': `{"name":"${SECRET}","name":"x"}` }, 'ANY'],
+  'entry.json: invalid JSON holding a secret': [{ 'entry.json': `{"author": "${SECRET}", ` }, 'entry-invalid-json'],
+  'entry.json: wrong shape holding a secret': [{ 'entry.json': JSON.stringify([SECRET, EMAIL]) }, 'entry-shape'],
+  'entry.json: oversized file starting with a secret': [{ 'entry.json': SECRET + ' '.repeat(16400) }, 'file-too-large'],
+  'entry.json: invalid UTF-8 and a secret': [{ 'entry.json': Buffer.concat([Buffer.from(`{"a":"${SECRET}`), Buffer.from([0xff, 0xfe]), Buffer.from('"}')]) }, 'ANY'],
+  'workflow.json: byte order mark and a secret': [{ 'workflow.json': Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(`{"name":"${SECRET}"`)]) }, 'ANY'],
+};
+for (const [label, [files, rule]] of Object.entries(LEAK_CASES)) {
+  test(`no leak: ${label}`, () => {
+    const r = h.cli(h.good(files).root);
+    assert.equal(r.status, 1);
+    const want = rule === 'ANY' ? '(invalid-json|invalid-shape|invalid-encoding|entry-invalid-json|entry-shape)' : rule;
+    assert.match(r.out, new RegExp(want));
+    for (const leak of [SECRET, EMAIL, 'jane.doe']) assert.ok(!r.out.includes(leak), `leaked ${leak.slice(0, 4)}`);
+    const res = h.run(h.good(files).root);
+    assert.ok(!JSON.stringify(res).includes(SECRET), 'the result object holds no matched text either');
+    assert.doesNotMatch(r.out, /SyntaxError|Unexpected token|at JSON\.parse|node:internal/, 'no raw JSON.parse message or stack');
+  });
+}
+test('no leak: an unexpected internal error prints no content and no stack', () => {
+  const { root, dir } = h.good();
+  fs.writeFileSync(path.join(dir, 'workflow.json'), `{"name":"${SECRET}"`);
+  const r = h.cli(root);
+  assert.match(r.out, /invalid-json/);
+  assert.doesNotMatch(r.out, /\n\s+at\s/);
+  assert.ok(!r.out.includes(SECRET));
+});
+
+// --- the CI list interface: git diff --raw -z --no-renames output ---
+const raw = (...entries) => entries.map(([mode, status, p]) => `:100644 ${mode} ${'0'.repeat(40)} ${'1'.repeat(40)} ${status}\0${p}\0`).join('');
+function cliRaw(root, text, extra = []) {
+  const f = path.join(h.tmp(), 'changed.raw');
+  fs.writeFileSync(f, text);
+  return h.cli(root, ['--author', h.AUTHOR, '--changed-raw', f, ...extra]);
+}
+const OWN = `workflows/${h.AUTHOR}/${h.NAME}`;
+test('--changed-raw accepts the NUL-separated raw diff of an own contribution', () => {
+  const r = cliRaw(h.good().root, raw(['100644', 'M', `${OWN}/workflow.json`], ['100644', 'M', `${OWN}/entry.json`]));
+  assert.equal(r.status, 0, r.out);
+});
+test('--changed-raw: a path with a newline or quote is read as is (-z does not quote)', () => {
+  const r = cliRaw(h.good().root, raw(['100644', 'M', `${OWN}/workflow.json`], ['100644', 'A', 'a"b\nc.txt']));
+  assert.equal(r.status, 1);
+  assert.match(r.out, /path-not-allowed/);
+  assert.doesNotMatch(r.out, /\nc\.txt/);
+});
+test('--changed-raw: a symlink (120000) and a submodule (160000) are refused', () => {
+  assert.match(cliRaw(h.good().root, raw(['120000', 'A', `${OWN}/workflow.json`])).out, /symlink/);
+  assert.match(cliRaw(h.good().root, raw(['160000', 'A', `${OWN}`])).out, /submodule/);
+});
+test('--changed-raw: a deletion has mode 000000 and passes for the own folder', () => {
+  const root = h.good().root;
+  fs.rmSync(path.join(root, 'workflows'), { recursive: true });
+  const r = cliRaw(root, raw(['000000', 'D', `${OWN}/workflow.json`], ['000000', 'D', `${OWN}/entry.json`]));
+  assert.equal(r.status, 0, r.out);
+});
+test('--changed-raw: a rename status from a diff taken without --no-renames is refused', () => {
+  const text = `:100644 100644 ${'0'.repeat(40)} ${'1'.repeat(40)} R100\0workflows/a/b/workflow.json\0${OWN}/workflow.json\0`;
+  const r = cliRaw(h.good().root, text);
+  assert.equal(r.status, 1);
+  assert.match(r.out, /bad-change-list/);
+});
+for (const [label, text] of Object.entries({ truncated: `:100644 100644 ${'0'.repeat(40)} ${'1'.repeat(40)} M\0`, garbage: 'hello', 'no trailing NUL': `:100644 100644 ${'0'.repeat(40)} ${'1'.repeat(40)} M\0${OWN}/workflow.json`, empty: '' })) {
+  test(`--changed-raw: ${label} input fails closed`, () => {
+    const r = cliRaw(h.good().root, text);
+    assert.equal(r.status, 1);
+    assert.match(r.out, /bad-change-list/);
+  });
+}
+test('--changed and --changed-raw together, or --changed-raw without --author, is a usage error', () => {
+  const f = path.join(h.tmp(), 'c');
+  fs.writeFileSync(f, '[]');
+  const root = h.good().root;
+  assert.equal(h.cli(root, ['--author', h.AUTHOR, '--changed', f, '--changed-raw', f]).status, 64);
+  assert.equal(h.cli(root, ['--changed-raw', f]).status, 64);
+  assert.equal(h.cli(root, ['--changed', f]).status, 64);
+});

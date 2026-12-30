@@ -246,3 +246,242 @@ test('the checker reads files as data and runs nothing contributed', () => {
   assert.ok(requires.length > 0 && requires.every((m) => m.startsWith('node:')), `builtin-only requires: ${requires}`);
   assert.equal(h.run(root).ok, false);
 });
+
+// --- installer rules, second set (item 7) ---
+const fs = require('node:fs');
+const path = require('node:path');
+const modelNodes = (n) => ({
+  name: h.NAME,
+  nodes: [
+    { id: 'read', primitive: 'work-fs/read', params: { path: 'notes.txt' } },
+    ...Array.from({ length: n }, (_, i) => ({ id: `m${i}`, primitive: 'model/summarize', params: { 'max-words': 50 } })),
+  ],
+  edges: Array.from({ length: n }, (_, i) => ({ from: 'read.content', to: `m${i}.text` })),
+});
+const modelEntry = () => ({
+  ...h.baseEntry(),
+  primitives: [{ id: 'model/summarize', version: '1.0.0' }, { id: 'work-fs/read', version: '1.0.0' }],
+  permissions: ['network', 'storage'],
+  'side-effects': ['none'],
+});
+test('two model steps are accepted (the installer allows 2)', () => {
+  const res = h.run(h.good({ 'workflow.json': modelNodes(2), 'entry.json': modelEntry() }).root);
+  assert.deepEqual(res.refusals, []);
+});
+test('workflow.json refused: too-many-model-nodes (3 model steps)', () => {
+  expectRule('too-many-model-nodes', h.good({ 'workflow.json': modelNodes(3), 'entry.json': modelEntry() }).root);
+});
+
+// sensitive-egress has no row on purpose: the installer refuses it when sensitive data reaches an egress step,
+// but every egress primitive in the snapshot that a workflow may use (media/fetch, media/resolve, media/download)
+// has no input port and no runtime-settable parameter, and bridge/call, shortcut/request are refused here.
+test('sensitive-egress is unreachable: no allowed egress primitive has an input port or a runtime param', () => {
+  const snap = h.check.loadSnapshot(h.SNAPSHOT);
+  assert.ok(snap, 'snapshot loads');
+  const reachable = [...snap.primitives.values()].filter((p) => p.egress && p.runnable && !/^(bridge|shortcut|records)\//.test(p.id) && p['host-requirement'] !== 'model');
+  assert.ok(reachable.length >= 3);
+  for (const p of reachable) {
+    assert.deepEqual(p.inputs, {}, `${p.id} inputs`);
+    assert.deepEqual(p['runtime-params'], {}, `${p.id} runtime-params`);
+  }
+});
+
+const PARAM_CASES = [
+  ['string too long', () => ({ path: 'a'.repeat(1025) })],
+  ['string empty', () => ({ path: '' })],
+  ['string given a number', () => ({ path: 5 })],
+  ['string given null', () => ({ path: null })],
+  ['string given an object that is not a binding', () => ({ path: { input: 'f', extra: 1 } })],
+];
+for (const [label, params] of PARAM_CASES) {
+  test(`workflow.json refused: invalid-param (${label})`, () => {
+    const w = wf((x) => { x.nodes[0].params = params(); });
+    expectRule('invalid-param', h.good({ 'workflow.json': w }).root);
+  });
+}
+const INT_CASES = [['above max', 101], ['below min', 0], ['non-integer', 1.5], ['string', '5'], ['boolean', true], ['null', null]];
+for (const [label, v] of INT_CASES) {
+  test(`workflow.json refused: invalid-param (int ${label})`, () => {
+    expectRule('invalid-param', h.good({ 'workflow.json': wf((x) => { x.nodes[1].params['max-lines'] = v; }) }).root);
+  });
+}
+for (const [label, v] of [['not in the list', 'bogus'], ['wrong case', 'Audio'], ['a number', 1]]) {
+  test(`workflow.json refused: invalid-param (enum ${label})`, () => {
+    const w = { name: h.NAME, nodes: [{ id: 'r', primitive: 'media/resolve', params: { url: 'https://example.com/a', format: v } }], edges: [] };
+    const e = { ...h.baseEntry(), primitives: [{ id: 'media/resolve', version: '1.0.0' }], permissions: ['network'], 'side-effects': ['none'] };
+    expectRule('invalid-param', h.good({ 'workflow.json': w, 'entry.json': e }).root);
+  });
+}
+test('workflow.json refused: invalid-param (field-list with a duplicate name)', () => {
+  const w = {
+    name: h.NAME,
+    nodes: [{ id: 'read', primitive: 'work-fs/read', params: { path: 'notes.txt' } }, { id: 'x', primitive: 'model/extract', params: { fields: 'a,a' } }],
+    edges: [{ from: 'read.content', to: 'x.text' }],
+  };
+  expectRule('invalid-param', h.good({ 'workflow.json': w }).root);
+});
+test('workflow.json refused: invalid-node-id (a node called "input")', () => {
+  expectRule('invalid-node-id', h.good({ 'workflow.json': wf((x) => { x.nodes[0].id = 'input'; x.edges[0].from = 'input.content'; }) }).root);
+});
+test('workflow.json refused: invalid-shape (node with an unknown key)', () => {
+  expectRule('invalid-shape', h.good({ 'workflow.json': wf((x) => { x.nodes[0].version = '1.0.0'; }) }).root);
+});
+test('workflow.json refused: invalid-shape (no nodes)', () => {
+  expectRule('invalid-shape', h.good({ 'workflow.json': wf((x) => { x.nodes = []; x.edges = []; }) }).root);
+});
+
+// input binding rules
+const bound = (inputs, sumParam, readParam = 'notes.txt') => ({
+  name: h.NAME,
+  inputs,
+  nodes: [
+    { id: 'read', primitive: 'work-fs/read', params: { path: readParam } },
+    { id: 'sum', primitive: 'text/summary', params: { 'max-lines': sumParam } },
+  ],
+  edges: [{ from: 'read.content', to: 'sum.text' }],
+});
+test('a workflow with a file-name input and an in-range int input is accepted', () => {
+  const w = bound({ f: { type: 'file-name' }, n: { type: 'int', min: 1, max: 100 } }, { input: 'n' }, { input: 'f' });
+  const res = h.run(h.good({ 'workflow.json': w }).root);
+  assert.deepEqual(res.refusals, []);
+});
+const BINDING_CASES = [
+  ['input-not-allowed', 'int input wider than the parameter', bound({ n: { type: 'int', min: 1, max: 200 } }, { input: 'n' })],
+  ['input-not-allowed', 'int input lower than the parameter', bound({ n: { type: 'int', min: 0, max: 5 } }, { input: 'n' })],
+  ['input-not-allowed', 'string input for an int parameter', bound({ n: { type: 'string', max: 5 } }, { input: 'n' })],
+  ['input-not-allowed', 'int input for a file-name parameter', bound({ n: { type: 'int', min: 1, max: 5 } }, 5, { input: 'n' })],
+  ['input-not-allowed', 'binding on a parameter that is not runtime-settable', null],
+  ['invalid-inputs', 'more than 8 inputs', bound(Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`i${i}`, { type: 'file-name' }])), 5)],
+  ['invalid-inputs', 'string input without max', bound({ s: { type: 'string' } }, 5)],
+  ['invalid-inputs', 'int input with min above max', bound({ n: { type: 'int', min: 9, max: 1 } }, { input: 'n' })],
+  ['invalid-inputs', 'unknown declaration type', bound({ s: { type: 'blob' } }, 5)],
+  ['invalid-inputs', 'bad input name', bound({ 'Bad Name': { type: 'file-name' } }, 5)],
+  ['invalid-inputs', 'enum with no values', bound({ e: { type: 'enum', values: [] } }, 5)],
+];
+for (const [rule, label, w] of BINDING_CASES) {
+  if (w === null) {
+    test(`workflow.json refused: ${rule} (${label})`, () => {
+      const x = { name: h.NAME, inputs: { u: { type: 'string', max: 5 } }, nodes: [{ id: 'f', primitive: 'media/fetch', params: { url: { input: 'u' } } }], edges: [] };
+      const e = { ...h.baseEntry(), primitives: [{ id: 'media/fetch', version: '1.0.0' }], permissions: ['network'], 'side-effects': ['local-artifact'] };
+      expectRule(rule, h.good({ 'workflow.json': x, 'entry.json': e }).root);
+    });
+  } else {
+    test(`workflow.json refused: ${rule} (${label})`, () => expectRule(rule, h.good({ 'workflow.json': w }).root));
+  }
+}
+
+// --- the snapshot is really used (item 4) ---
+function altSnapshot(edit) {
+  const snap = JSON.parse(fs.readFileSync(h.SNAPSHOT, 'utf8'));
+  edit(snap);
+  const f = path.join(h.tmp(), 'registry.json');
+  fs.writeFileSync(f, JSON.stringify(snap));
+  return f;
+}
+const prim = (snap, id) => snap.primitives.find((p) => p.id === id);
+test('an alternate snapshot that adds a primitive makes a workflow using it accepted', () => {
+  const f = altSnapshot((s) => s.primitives.push({ ...prim(s, 'text/summary'), id: 'demo/echo' }));
+  const w = wf((x) => { x.nodes[1].primitive = 'demo/echo'; });
+  const e = { ...h.baseEntry(), primitives: [{ id: 'demo/echo', version: '1.0.0' }, { id: 'work-fs/read', version: '1.0.0' }] };
+  const { root } = h.good({ 'workflow.json': w, 'entry.json': e });
+  assert.deepEqual(h.run(root, { snapshot: f }).refusals, []);
+  expectRule('unknown-primitive', root); // the committed snapshot does not know it
+});
+test('an alternate snapshot that removes a primitive refuses a workflow using it', () => {
+  const f = altSnapshot((s) => { s.primitives = s.primitives.filter((p) => p.id !== 'text/summary'); });
+  expectRule('unknown-primitive', h.good().root, { snapshot: f });
+});
+test('an alternate snapshot with runnable:false refuses a workflow using it', () => {
+  const f = altSnapshot((s) => { prim(s, 'text/summary').runnable = false; });
+  expectRule('primitive-not-runnable', h.good().root, { snapshot: f });
+});
+test('an alternate snapshot with another version refuses the entry version', () => {
+  const f = altSnapshot((s) => { prim(s, 'text/summary').version = '2.0.0'; });
+  expectRule('unknown-version', h.good().root, { snapshot: f });
+});
+test('an alternate snapshot changing a permission makes the old entry a mismatch', () => {
+  const f = altSnapshot((s) => { prim(s, 'text/summary').permissions = ['network']; });
+  expectRule('entry-permissions-mismatch', h.good().root, { snapshot: f });
+});
+const BAD_SNAPSHOTS = {
+  missing: () => path.join(h.tmp(), 'nope.json'),
+  'not json': () => { const f = path.join(h.tmp(), 's.json'); fs.writeFileSync(f, '{nope'); return f; },
+  'empty file': () => { const f = path.join(h.tmp(), 's.json'); fs.writeFileSync(f, ''); return f; },
+  'json without primitives': () => { const f = path.join(h.tmp(), 's.json'); fs.writeFileSync(f, '{}'); return f; },
+  'empty primitives list': () => { const f = path.join(h.tmp(), 's.json'); fs.writeFileSync(f, '{"primitives":[]}'); return f; },
+  'a directory': () => h.tmp(),
+  unreadable: () => { const f = path.join(h.tmp(), 's.json'); fs.copyFileSync(h.SNAPSHOT, f); fs.chmodSync(f, 0); return f; },
+};
+for (const [label, make] of Object.entries(BAD_SNAPSHOTS)) {
+  test(`a ${label} snapshot fails closed (rule snapshot-unusable), even for the seeds`, () => {
+    const f = make();
+    const res = h.run(h.REPO, { snapshot: f });
+    assert.equal(res.ok, false);
+    assert.ok(h.rulesOf(res).includes('snapshot-unusable'), JSON.stringify(h.rulesOf(res)));
+    const r = h.cli(h.REPO, []);
+    assert.equal(r.status, 0, 'control: the real snapshot passes through the CLI');
+  });
+}
+
+// --- symlinks and strays at every level (item 8) ---
+test('refused: symlink (workflows/ itself is a link)', () => {
+  const { root } = h.good();
+  const moved = path.join(h.tmp(), 'real-workflows');
+  fs.renameSync(path.join(root, 'workflows'), moved);
+  fs.symlinkSync(moved, path.join(root, 'workflows'));
+  expectRule('symlink', root);
+});
+test('refused: symlink (the author folder is a link)', () => {
+  const { root, dir } = h.good();
+  const authorDir = path.dirname(dir);
+  const moved = path.join(h.tmp(), 'real-author');
+  fs.renameSync(authorDir, moved);
+  fs.symlinkSync(moved, authorDir);
+  expectRule('symlink', root);
+});
+test('refused: symlink (entry.json is a link)', () => {
+  const { root, dir } = h.good({ 'entry.json': null });
+  const target = path.join(h.tmp(), 'entry.json');
+  fs.writeFileSync(target, JSON.stringify(h.baseEntry()));
+  fs.symlinkSync(target, path.join(dir, 'entry.json'));
+  expectRule('symlink', root);
+});
+test('refused: symlink (dangling link; the target is never needed)', () => {
+  const { root, dir } = h.good({ 'workflow.json': null });
+  fs.symlinkSync(path.join(h.tmp(), 'does-not-exist'), path.join(dir, 'workflow.json'));
+  expectRule('symlink', root);
+});
+test('refused: symlink (a link to a directory outside the tree, with a legal name)', () => {
+  const { root, dir } = h.good();
+  fs.symlinkSync(h.tmp(), path.join(path.dirname(dir), 'other-name'));
+  expectRule('symlink', root);
+});
+test('refused: bad-layout (a stray file directly under workflows/)', () => {
+  const { root } = h.good();
+  fs.writeFileSync(path.join(root, 'workflows', 'README.md'), 'x');
+  expectRule('bad-layout', root);
+});
+test('an empty workflows/ folder or a missing one is not an error', () => {
+  const a = h.tmp();
+  fs.mkdirSync(path.join(a, 'workflows'));
+  assert.deepEqual(h.run(a).refusals, []);
+  assert.deepEqual(h.run(h.tmp()).refusals, []);
+});
+test('refused: file-too-large counts bytes, not characters (multi-byte padding)', () => {
+  const w = h.baseWorkflow();
+  w.pad = '€'.repeat(21846); // 21846 characters, 65538 bytes
+  const text = JSON.stringify(w);
+  assert.ok(text.length < 65536 && Buffer.byteLength(text) > 65536);
+  const res = expectRule('file-too-large', h.good({ 'workflow.json': text }).root);
+  assert.ok(!h.rulesOf(res).includes('invalid-shape'), 'not parsed');
+});
+test('refused: file-too-large for a huge sparse file, without reading it', () => {
+  const { root, dir } = h.good();
+  fs.truncateSync(path.join(dir, 'workflow.json'), 3 * 2 ** 30);
+  const r = h.cli(root, [], 15000);
+  assert.notEqual(r.status, null, 'no hang and no kill');
+  assert.match(r.out, /file-too-large/);
+});
+test('refused: extra-file also for a dot file and an empty file', () => {
+  expectRule('extra-file', h.good({ '.hidden': '' }).root);
+});

@@ -4,6 +4,8 @@
 // ("000000" for a deletion). The PR author comes from the event, never from a PR file.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const h = require('../testlib/helpers');
 
 test.after(h.cleanup);
@@ -31,12 +33,21 @@ test('a PR that changes a file in an existing folder of the same author passes',
   const res = h.run(h.good().root, { author: h.AUTHOR, changed: [ch(`workflows/${h.AUTHOR}/${h.NAME}/workflow.json`)] });
   assert.equal(res.ok, true);
 });
-test('a PR that deletes its own workflow passes', () => {
-  const res = h.run(h.good({ 'workflow.json': null, 'entry.json': null }).root, {
+test('a PR that deletes its own workflow passes (the folders vanish, as in git)', () => {
+  const { root } = h.good();
+  fs.rmSync(path.join(root, 'workflows'), { recursive: true, force: true });
+  const res = h.run(root, {
     author: h.AUTHOR,
     changed: [ch(`workflows/${h.AUTHOR}/${h.NAME}/workflow.json`, 'D', '000000'), ch(`workflows/${h.AUTHOR}/${h.NAME}/entry.json`, 'D', '000000')],
   });
-  assert.deepEqual(h.rulesOf(res), []);
+  assert.deepEqual(res.refusals, []);
+  assert.equal(res.ok, true);
+});
+test('a PR that deletes only entry.json leaves a workflow folder the tree check refuses', () => {
+  const { root, dir } = h.good();
+  fs.rmSync(path.join(dir, 'entry.json'));
+  const res = h.run(root, { author: h.AUTHOR, changed: [ch(`workflows/${h.AUTHOR}/${h.NAME}/entry.json`, 'D', '000000')] });
+  assert.ok(h.rulesOf(res).includes('missing-file'));
 });
 
 // A: <author> must equal the PR author
@@ -73,9 +84,96 @@ for (const p of ['.github/workflows/check.yml', '.github/CODEOWNERS', 'scripts/c
     assert.ok(res.refusals.some((r) => r.rule === 'maintainer-review-required' && r.file === p));
   });
 }
-test('a contribution plus a protected path reports both, so the check never reads as clean', () => {
-  const res = expect('maintainer-review-required', [...own(), ch('scripts/check.js')]);
+test('two real faults in one PR are both reported, so the check never reads as clean', () => {
+  const res = expect('maintainer-review-required', [...own(), ch('scripts/check.js'), ch('README.md')]);
+  assert.ok(h.rulesOf(res).includes('path-not-allowed'));
+  assert.ok(res.refusals.some((r) => r.rule === 'maintainer-review-required' && r.file === 'scripts/check.js'));
+  assert.ok(res.refusals.some((r) => r.rule === 'path-not-allowed' && r.file === 'README.md'));
+});
+test('an author fault and a protected-path fault are both reported', () => {
+  const res = expect('author-mismatch', [...own('someone-else'), ch('.github/workflows/check.yml')]);
+  assert.ok(h.rulesOf(res).includes('maintainer-review-required'));
+});
+
+// paths that try to look like an allowed path (fail closed; the exact rule may be any of these)
+const W = `workflows/${h.AUTHOR}/${h.NAME}`;
+const PATH_TRICKS = {
+  'quoted path (git quotes odd names)': `"${W}/workflow.json"`,
+  'unicode file name': `${W}/workéflow.json`,
+  'unicode author folder': `workflows/éxample/${h.NAME}/workflow.json`,
+  'octal-escaped unicode as git prints it': `"${W}/work\\303\\251flow.json"`,
+  'traversal inside the path': `workflows/${h.AUTHOR}/../other/x/workflow.json`,
+  'traversal out of workflows': `${W}/../../../scripts/check.js`,
+  'leading dot-slash': `./${W}/workflow.json`,
+  'leading slash': `/${W}/workflow.json`,
+  'double slash': `workflows//${h.AUTHOR}/${h.NAME}/workflow.json`,
+  'trailing slash': `${W}/workflow.json/`,
+  backslashes: `workflows\\${h.AUTHOR}\\${h.NAME}\\workflow.json`,
+  'mixed-case author folder': `workflows/Example-User/${h.NAME}/workflow.json`,
+  'upper-case workflows root': `Workflows/${h.AUTHOR}/${h.NAME}/workflow.json`,
+  'upper-case file name': `${W}/Workflow.json`,
+  'NUL in the path': `${W}/workflow.json\u0000.txt`,
+  'newline in the path': `${W}/workflow.json\n`,
+  'empty path': '',
+  'a bare folder': `workflows/${h.AUTHOR}`,
+};
+for (const [label, p] of Object.entries(PATH_TRICKS)) {
+  test(`fails closed: ${label}`, () => {
+    const res = h.run(h.good().root, { author: h.AUTHOR, changed: [ch(p)] });
+    assert.equal(res.ok, false);
+    const hits = h.rulesOf(res).filter((r) => ['path-not-allowed', 'author-mismatch', 'bad-layout', 'maintainer-review-required', 'bad-change-list'].includes(r));
+    assert.ok(hits.length > 0, JSON.stringify(h.rulesOf(res)));
+  });
+}
+
+// status values and malformed list entries fail closed with bad-change-list
+for (const status of ['R', 'C', 'T', 'U', 'X', 'R100', '', 'added']) {
+  test(`bad-change-list: status ${JSON.stringify(status)}`, () => {
+    expect('bad-change-list', [ch(`workflows/${h.AUTHOR}/${h.NAME}/workflow.json`, status)]);
+  });
+}
+test('a rename entry carrying an old path is refused (CI diffs with --no-renames, so R never appears)', () => {
+  expect('bad-change-list', [{ path: `workflows/${h.AUTHOR}/${h.NAME}/workflow.json`, oldPath: 'workflows/syuan33/summarize-note/workflow.json', status: 'R', mode: '100644' }]);
+});
+const MALFORMED = {
+  'not an array': { path: 'x' },
+  'a string': 'workflows/x',
+  'null entry': [null],
+  'entry is a string': ['workflows/a/b/workflow.json'],
+  'entry is an array': [['workflows/a/b/workflow.json', 'A', '100644']],
+  'missing path': [{ status: 'A', mode: '100644' }],
+  'path is a number': [{ path: 5, status: 'A', mode: '100644' }],
+  'path is null': [{ path: null, status: 'A', mode: '100644' }],
+  'missing status': [{ path: `workflows/${h.AUTHOR}/${h.NAME}/workflow.json`, mode: '100644' }],
+  'missing mode': [{ path: `workflows/${h.AUTHOR}/${h.NAME}/workflow.json`, status: 'A' }],
+  'mode is a number': [{ path: `workflows/${h.AUTHOR}/${h.NAME}/workflow.json`, status: 'A', mode: 100644 }],
+  'mode is not octal': [{ path: `workflows/${h.AUTHOR}/${h.NAME}/workflow.json`, status: 'A', mode: 'rw-r--r--' }],
+  'extra field': [{ path: `workflows/${h.AUTHOR}/${h.NAME}/workflow.json`, status: 'A', mode: '100644', note: 'x' }],
+};
+for (const [label, list] of Object.entries(MALFORMED)) {
+  test(`bad-change-list: ${label}`, () => {
+    const res = h.run(h.good().root, { author: h.AUTHOR, changed: list });
+    assert.equal(res.ok, false);
+    assert.ok(h.rulesOf(res).includes('bad-change-list'), JSON.stringify(h.rulesOf(res)));
+  });
+}
+test('an empty change list is a PR with no files: refused, not a pass', () => {
+  const res = h.run(h.good().root, { author: h.AUTHOR, changed: [] });
   assert.equal(res.ok, false);
+  assert.ok(h.rulesOf(res).includes('bad-change-list'));
+});
+test('a deletion carries mode 000000; any other mode on a deletion is refused', () => {
+  expect('bad-change-list', [ch(`workflows/${h.AUTHOR}/${h.NAME}/workflow.json`, 'D', '100644')]);
+});
+test('a non-deletion with mode 000000 is refused', () => {
+  expect('bad-change-list', [ch(`workflows/${h.AUTHOR}/${h.NAME}/workflow.json`, 'A', '000000')]);
+});
+test('a malformed author fails closed (empty, not a string)', () => {
+  for (const author of ['', null, 5, 'a b', 'A/B']) {
+    const res = h.run(h.good().root, { author, changed: own() });
+    assert.equal(res.ok, false, JSON.stringify(author));
+    assert.ok(h.rulesOf(res).some((r) => ['author-mismatch', 'bad-author'].includes(r)), JSON.stringify(h.rulesOf(res)));
+  }
 });
 
 // C: regular files only

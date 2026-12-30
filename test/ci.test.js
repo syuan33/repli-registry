@@ -14,25 +14,30 @@ const read = () => {
   return fs.readFileSync(FILE, 'utf8');
 };
 const noComments = (t) => t.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
-const lines = () => noComments(read()).split('\n');
+const text = () => noComments(read());
+// steps: split at list items that start a step ("- name:", "- uses:", "- run:")
+const steps = () => text().split(/\n(?=\s*-\s+(?:name|uses|run|id|\{))/).slice(1);
+const joined = (t) => t.replace(/\\\n\s*/g, ' ');
+const stepWith = (re) => steps().filter((s) => re.test(s));
+const pathOf = (s) => (s.match(/^\s*path:\s*["']?([\w./-]+)["']?\s*$/m) || [])[1];
 
 test('exactly one workflow file exists, and it triggers on pull_request only', () => {
   const dir = path.join(h.REPO, '.github', 'workflows');
   assert.ok(fs.existsSync(dir));
   assert.deepEqual(fs.readdirSync(dir), ['check.yml']);
-  const t = noComments(read());
+  const t = text();
   assert.match(t, /^on:\s*\n\s+pull_request:/m);
   assert.doesNotMatch(t, /pull_request_target|workflow_run|workflow_dispatch|\bpush:|schedule:|issue_comment/);
 });
 
 test('token is read-only: top-level permissions are contents: read and nothing is write', () => {
-  const t = noComments(read());
+  const t = text();
   assert.match(t, /^permissions:\s*\n\s+contents:\s*read\s*$/m);
   assert.doesNotMatch(t, /:\s*write\b|write-all/);
 });
 
 test('runs on a GitHub-hosted runner, never self-hosted, with a timeout', () => {
-  const t = noComments(read());
+  const t = text();
   const runners = [...t.matchAll(/^\s*runs-on:\s*(.+)$/gm)].map((m) => m[1].trim());
   assert.ok(runners.length >= 1);
   for (const r of runners) assert.match(r, /^ubuntu-(latest|\d\d\.\d\d)$/);
@@ -40,46 +45,64 @@ test('runs on a GitHub-hosted runner, never self-hosted, with a timeout', () => 
   assert.match(t, /timeout-minutes:\s*\d+/);
 });
 
-test('every action is pinned by a full commit SHA', () => {
-  const uses = lines().filter((l) => /^\s*-?\s*uses:/.test(l));
-  assert.ok(uses.length >= 1);
-  for (const l of uses) assert.match(l, /uses:\s*[\w.-]+\/[\w./-]+@[0-9a-f]{40}(\s+#.*)?\s*$/, l);
+test('every action is pinned by a full commit SHA, in block, flow or quoted style', () => {
+  const t = text();
+  const all = [...t.matchAll(/["']?\buses["']?\s*:\s*["']?([^\s"',}#]+)/g)].map((m) => m[1]);
+  assert.ok(all.length >= 2, `found uses: ${all}`);
+  for (const u of all) {
+    assert.doesNotMatch(u, /^(docker:|\.\/|\.\.\/)/, `no docker or local action: ${u}`);
+    assert.match(u, /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/, `unpinned action: ${u}`);
+  }
+  // the count of "uses" tokens equals the count of pinned ones: nothing slips through a different spelling
+  assert.equal((t.match(/\buses\b/g) || []).length, all.length);
 });
 
-test('every checkout sets persist-credentials: false', () => {
-  const t = noComments(read());
-  const checkouts = t.split(/\n(?=\s*-\s)/).filter((s) => /uses:\s*actions\/checkout@/.test(s));
-  assert.ok(checkouts.length >= 2, 'one checkout for the base (checker), one for the PR (data)');
+test('two checkouts with distinct path: values, each persist-credentials: false', () => {
+  const checkouts = stepWith(/uses:\s*actions\/checkout@/);
+  assert.equal(checkouts.length, 2);
+  const paths = checkouts.map(pathOf);
+  assert.ok(paths.every(Boolean), `each checkout has a path: ${paths}`);
+  assert.notEqual(paths[0], paths[1]);
   for (const c of checkouts) assert.match(c, /persist-credentials:\s*false/);
 });
 
-test('no secrets are referenced', () => {
-  const t = noComments(read());
-  assert.doesNotMatch(t, /secrets\./);
-  assert.doesNotMatch(t, /GITHUB_TOKEN/);
+test('the base checkout is by base.sha, the data checkout by head.sha, with full history', () => {
+  const base = stepWith(/uses:\s*actions\/checkout@/).filter((s) => /^\s*ref:\s*\$\{\{\s*github\.event\.pull_request\.base\.sha\s*\}\}/m.test(s));
+  const head = stepWith(/uses:\s*actions\/checkout@/).filter((s) => /^\s*ref:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}/m.test(s));
+  assert.equal(base.length, 1, 'exactly one checkout of base.sha');
+  assert.equal(head.length, 1, 'exactly one checkout of head.sha');
+  assert.match(head[0], /fetch-depth:\s*0/, 'full history, so the base commit is reachable for the diff');
 });
 
-test('the checker and snapshot come from the base commit; the PR checkout is data only', () => {
-  const t = noComments(read());
-  assert.match(t, /ref:\s*\$\{\{\s*github\.event\.pull_request\.base\.sha\s*\}\}/, 'base checkout by base sha');
-  assert.match(t, /ref:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}/, 'PR head checkout by head sha');
-  const run = t.replace(/\\\n\s*/g, ' ').split('\n').filter((l) => /node\s+\S*check\.js/.test(l));
-  assert.equal(run.length, 1, 'one checker invocation');
-  const cmd = run[0];
-  assert.doesNotMatch(cmd, /node\s+(\.\/)?scripts\/check\.js/, 'not the PR checkout copy');
-  assert.match(cmd, /--snapshot\s+\S*base\S*\/snapshot\/registry\.json|--snapshot\s+"?\$\{?BASE/i, 'snapshot from the base checkout');
-  assert.match(cmd, /--root\s+\S*(pr|head)/i, 'tree to check is the PR checkout');
-  assert.match(cmd, /--changed/);
-  assert.match(cmd, /--author\s+"?\$\{?PR_AUTHOR/);
+test('the checker script and --snapshot are under the base path, --root is the head path', () => {
+  const t = text();
+  const base = stepWith(/uses:\s*actions\/checkout@/).find((s) => /pull_request\.base\.sha/.test(s));
+  const head = stepWith(/uses:\s*actions\/checkout@/).find((s) => /pull_request\.head\.sha/.test(s));
+  assert.ok(base && head, 'both checkouts exist');
+  const pb = pathOf(base);
+  const ph = pathOf(head);
+  assert.ok(pb && ph && pb !== ph);
+  const cmds = joined(t).split('\n').filter((l) => /\bnode\b[^\n]*check\.js/.test(l));
+  assert.equal(cmds.length, 1, 'exactly one checker invocation');
+  const cmd = cmds[0];
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  assert.match(cmd, new RegExp(`\\bnode\\s+"?(\\./)?${esc(pb)}/scripts/check\\.js\\b`), 'the script is the base copy');
+  assert.match(cmd, new RegExp(`--snapshot\\s+"?(\\./)?${esc(pb)}/snapshot/registry\\.json`), 'the snapshot is the base copy');
+  assert.match(cmd, new RegExp(`--root\\s+"?(\\./)?${esc(ph)}/?(\\s|"|$)`), 'the tree to check is the head checkout');
+  assert.doesNotMatch(cmd, new RegExp(`${esc(ph)}/scripts/check\\.js`), 'never the PR copy of the checker');
+  assert.doesNotMatch(cmd, new RegExp(`--snapshot\\s+"?(\\./)?${esc(ph)}/`), 'never the PR copy of the snapshot');
+  assert.match(cmd, /--changed-raw\s+\S+/);
+  assert.match(cmd, /--author\s+"?\$\{?PR_AUTHOR\}?"?/);
 });
 
-test('the PR author comes from the event through env, and no ${{ }} expression is spliced into a run script', () => {
-  const t = noComments(read());
+test('the PR author, base and head SHAs come from the event through env; no ${{ }} is spliced into a run script', () => {
+  const t = text();
   assert.match(t, /PR_AUTHOR:\s*\$\{\{\s*github\.event\.pull_request\.user\.login\s*\}\}/);
-  const blocks = t.split('\n');
+  assert.match(t, /BASE_SHA:\s*\$\{\{\s*github\.event\.pull_request\.base\.sha\s*\}\}/);
+  assert.match(t, /HEAD_SHA:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}/);
   let inRun = false;
   let indent = 0;
-  for (const l of blocks) {
+  for (const l of t.split('\n')) {
     const m = l.match(/^(\s*)(-\s+)?run:\s*(\|.*|>.*)?(.*)$/);
     if (m) {
       inRun = !!m[3];
@@ -94,10 +117,23 @@ test('the PR author comes from the event through env, and no ${{ }} expression i
   }
 });
 
-test('the PR file list is built from the diff of head against base with modes, not from PR content', () => {
-  const t = noComments(read());
-  assert.match(t, /git\s+diff\b[^\n]*--raw/);
-  assert.match(t, /base\.sha/);
+test('the PR file list is `git diff --raw -z --no-renames` of base against head, by SHA', () => {
+  const diff = joined(text()).split('\n').filter((l) => /\bgit\b[^\n]*\bdiff\b/.test(l));
+  assert.equal(diff.length, 1, 'one diff command');
+  const d = diff[0];
+  assert.match(d, /--raw/);
+  assert.match(d, /(^|\s)-z(\s|$)/);
+  assert.match(d, /--no-renames/);
+  assert.match(d, /\$\{?BASE_SHA\}?/);
+  assert.match(d, /\$\{?HEAD_SHA\}?/);
+  assert.doesNotMatch(d, /\.\.\./, 'two-dot form: no merge-base guessing');
+  assert.doesNotMatch(d, /origin\/|HEAD~|main\b/, 'no branch names, only the event SHAs');
+});
+
+test('no secrets are referenced', () => {
+  const t = text();
+  assert.doesNotMatch(t, /secrets\./);
+  assert.doesNotMatch(t, /GITHUB_TOKEN/);
 });
 
 test('CODEOWNERS covers the checker, snapshot and CI config and says a green check is not approval', () => {
