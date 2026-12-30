@@ -59,6 +59,10 @@ A maintainer must look at the changed file list of every PR, and must review any
 checker `scripts/check.js` or `snapshot/` before anything else. CODEOWNERS lists those paths. Required-check
 branch protection is the owner's setting.
 
+## Keep your branch up to date
+
+The list of changed files is the difference between the base commit of the pull request and its head. A branch that is behind main shows main's newer changes as if it had made them, and the check then refuses it. Update the branch (rebase it or merge main into it) and push again.
+
 ## Primitive proposals
 
 A primitive proposal is a document, not code that is run: the spec, permissions, side effects, test vectors and the workflows that need it. A usage threshold applies before the project takes a proposal up: two distinct authors among public workflows that need it. There is no automation for the threshold or for proposals; it is counted by hand. Meeting it publishes nothing and never publishes a primitive automatically; the maintainers review it, then reimplement or audit it.

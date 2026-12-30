@@ -173,36 +173,43 @@ function loadSnapshot(snapshotPath) {
 }
 
 // ---------------------------------------------------------------- literal scan
+const MAX_LITERAL = 4096; // longer literals are refused unscanned, so no pattern ever runs on a large input
+const INVISIBLE_RE = /[\p{Cf}­︀-️\u0000-\u001F\u007F-\u009F]/gu;
+const strip = (s) => s.replace(INVISIBLE_RE, '');
 function pctDecode(s) {
   for (let n = 0; n < 3; n++) {
-    const d = s.replace(/%([0-7][0-9a-fA-F])/g, (_m, h) => String.fromCharCode(parseInt(h, 16)));
+    const d = s.replace(/(?:%[0-9a-fA-F]{2}){1,64}/g, (m) => {
+      try { return decodeURIComponent(m); } catch (_e) { return m.replace(/%([0-7][0-9a-fA-F])/g, (_x, h) => String.fromCharCode(parseInt(h, 16))); }
+    });
     if (d === s) break;
     s = d;
   }
   return s;
 }
+// what a URL parser would see: invisible and control characters gone, compatibility forms folded, full UTF-8
+// percent sequences decoded, every dot-like character a dot
 function norm(s) {
-  return pctDecode(s.normalize('NFKC')).normalize('NFKC').replace(/[\u3002\uFF0E\uFF61\u2024\uFE52]/g, '.');
+  return strip(pctDecode(strip(s).normalize('NFKC'))).normalize('NFKC').replace(/[。．｡․﹒]/g, '.');
 }
 
 const SECRET_RES = [
-  /\bgh[pousr]_[A-Za-z0-9]{20,}/,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/,
-  /\bsk-[A-Za-z0-9_-]{16,}/,
+  /\bgh[pousr]_[A-Za-z0-9]{20,255}/,
+  /\bgithub_pat_[A-Za-z0-9_]{20,255}/,
+  /\bsk-[A-Za-z0-9_-]{16,255}/,
   /\bAKIA[0-9A-Z]{16}\b/,
-  /\bxox[abprs]-[A-Za-z0-9-]{10,}/,
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/i,
-  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/,
-  /\b(?:password|passwd|pwd|secret|api[_-]?key|token)\s*[=:]\s*\S{3,}/i,
-  /[a-z][a-z0-9+.-]*:\/\/[^/?#\s@]*:[^/?#\s@]*@/i, // user:password@ in a URL
+  /\bxox[abprs]-[A-Za-z0-9-]{10,255}/,
+  /-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----/,
+  /\bBearer\s{1,8}[A-Za-z0-9._~+/=-]{16,512}/i,
+  /\beyJ[A-Za-z0-9_-]{10,512}\.[A-Za-z0-9_-]{10,512}\.[A-Za-z0-9_-]{10,512}/,
+  /\b(?:password|passwd|pwd|secret|api[_-]?key|token)\s{0,8}[=:]\s{0,8}\S{3,200}/i,
+  /[a-z][a-z0-9+.-]{0,31}:\/\/[^/?#\s@:]{0,128}:[^/?#\s@]{0,128}@/i, // user:password@ in a URL
 ];
-const EMAIL_RE = /[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/;
-const USERINFO_RE = /[a-z][a-z0-9+.-]*:\/\/[^/?#\s@]+@/i;
+const EMAIL_RE = /[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}/;
+const USERINFO_RE = /[a-z][a-z0-9+.-]{0,31}:\/\/[^/?#\s@]{1,128}@/i;
 const PHONE_RE = /(?<![\w.:])(?:\+\d{1,3}[\s.-]?)?\(?\d{2,4}\)?[\s-]\d{3,4}[\s-]\d{3,4}(?![\w.:])/;
 const PATH_RES = [
   /(^|[\s"'=(,;])\/[A-Za-z0-9._~-]/,
-  /\bfile:\/\//i,
+  /\bfile:\//i,
   /(^|[^A-Za-z0-9])[A-Za-z]:\\/,
   /(^|[^A-Za-z0-9])[A-Za-z]:\/(?!\/)/,
   /(^|[\s"'=])~[/\\]/,
@@ -210,6 +217,7 @@ const PATH_RES = [
   /(^|\s)\\\\[A-Za-z0-9]/,
 ];
 const PRIVATE_SUFFIXES = ['.local', '.internal', '.lan', '.home.arpa', '.ts.net', '.localhost'];
+const SPECIAL_SCHEMES = ['http', 'https', 'ftp', 'ws', 'wss'];
 
 const stripDots = (h) => h.toLowerCase().replace(/\.+$/, '');
 const isPlaceholder = (h) => h === 'example.com' || h.endsWith('.example.com') || h === 'example.org' || h.endsWith('.example.org') || h === 'invalid' || h.endsWith('.invalid');
@@ -218,7 +226,7 @@ const numericLabel = /^(0x[0-9a-f]*|[0-9]+)$/i;
 function classifyHost(raw, inUrl) {
   const h = stripDots(raw);
   if (!h) return null;
-  if (h.includes(':')) return 'ip-literal';
+  if (h.startsWith('[') || h.includes(':')) return 'ip-literal';
   const labels = h.split('.');
   if (inUrl) {
     if (labels.length <= 4 && labels.every((l) => numericLabel.test(l))) return 'ip-literal';
@@ -231,19 +239,36 @@ function classifyHost(raw, inUrl) {
   return null;
 }
 
+// URL-looking pieces: scheme:/ or scheme:// (one slash only for the special schemes), and scheme-relative //host
+function urlCandidates(v) {
+  const out = [];
+  for (const m of v.matchAll(/\b([a-z][a-z0-9+.-]{0,31}):(\/{1,8})[^\s"'<>]{0,2048}/gi)) {
+    if (m[2].length === 1 && !SPECIAL_SCHEMES.includes(m[1].toLowerCase())) continue;
+    out.push(m[0]);
+  }
+  for (const m of v.matchAll(/(?:^|[\s"'(=,;<>[])(\/\/[^\s"'<>]{1,2048})/g)) out.push(`https:${m[1]}`);
+  return out;
+}
+function manualHost(c) {
+  const m = /^[a-z][a-z0-9+.-]*:\/*([^\s]*)$/i.exec(c);
+  if (!m) return null;
+  let auth = m[1].split(/[/\\?#]/)[0];
+  const at = auth.lastIndexOf('@');
+  if (at >= 0) auth = auth.slice(at + 1);
+  if (auth.startsWith('[')) return `:${auth.slice(1).split(']')[0]}`;
+  return auth.replace(/:\d*$/, '');
+}
+
 function hostRules(v, out) {
-  const urlRe = /\b[a-z][a-z0-9+.-]*:\/\/([^/?#\s"'<>]*)/gi;
   let rest = v;
-  for (const m of v.matchAll(urlRe)) {
-    let auth = m[1];
-    const at = auth.lastIndexOf('@');
-    if (at >= 0) auth = auth.slice(at + 1);
-    let host;
-    if (auth.startsWith('[')) host = `:${auth.slice(1).split(']')[0]}`;
-    else host = auth.replace(/:\d*$/, '');
-    const r = classifyHost(host, true);
-    if (r) out.add(r);
-    rest = rest.replace(m[0], ' ');
+  for (const c of urlCandidates(v)) {
+    const hosts = [manualHost(c)];
+    try { hosts.push(new URL(c).hostname); } catch (_e) { /* the manual reading stands */ }
+    for (const host of hosts) {
+      const r = host ? classifyHost(host, true) : null;
+      if (r) out.add(r);
+    }
+    rest = rest.split(c).join(' ');
   }
   for (let tok of rest.split(/[\s,;"'<>(){}]+/)) {
     if (!tok || tok.includes('/')) continue;
@@ -256,10 +281,11 @@ function hostRules(v, out) {
   }
 }
 
-// -> Set of rule ids found in one string literal
+// -> Set of rule ids found in one string literal (at most MAX_LITERAL characters)
 function scanString(s) {
   const out = new Set();
-  for (const v of new Set([s, norm(s)])) {
+  const n = norm(s);
+  for (const v of new Set([s, n, n.replace(/\\/g, '/')])) {
     if (SECRET_RES.some((re) => re.test(v))) out.add('secret');
     if (EMAIL_RE.test(v) || USERINFO_RE.test(v) || PHONE_RE.test(v)) out.add('personal-data');
     if (PATH_RES.some((re) => re.test(v))) out.add('local-path');
@@ -274,7 +300,8 @@ function safeKey(k) {
 }
 function scanValue(v, loc, emit) {
   if (isStr(v)) {
-    for (const rule of scanString(v)) emit(rule, loc);
+    if (v.length > MAX_LITERAL) emit('literal-too-long', loc);
+    else for (const rule of scanString(v)) emit(rule, loc);
   } else if (Array.isArray(v)) {
     v.forEach((x, i) => scanValue(x, `${loc}[${i}]`, emit));
   } else if (isObj(v)) {
@@ -372,7 +399,7 @@ function validateWorkflow(data, prims) {
     }
     for (const k of Object.keys(params).sort()) {
       if (!isBinding(params[k])) continue;
-      const input = inputs && has(inputs, params[k].input) ? inputs[params[k].input] : undefined;
+      const input = inputs && isStr(params[k].input) && has(inputs, params[k].input) ? inputs[params[k].input] : undefined;
       need(input !== undefined, 'unknown-input', `${loc}.params.${safeKey(k)}`);
       const rt = spec['runtime-params'] && has(spec['runtime-params'], k) ? spec['runtime-params'][k] : undefined;
       need(input.type === rt, 'input-not-allowed', `${loc}.params.${safeKey(k)}`);
@@ -416,11 +443,12 @@ function validateWorkflow(data, prims) {
   need(nodes.every((n) => Object.keys(prims.get(n.primitive).inputs).every((p) => fed.has(`${n.id}.${p}`))), 'unconnected-input', 'edges');
   if (inputs) {
     const used = new Set(edges.filter((e) => e.from[0] === 'input').map((e) => e.from[1]));
-    for (const n of nodes) for (const v of Object.values(n.params)) if (isBinding(v)) used.add(v.input);
+    for (const n of nodes) for (const v of Object.values(n.params)) if (isBinding(v) && isStr(v.input)) used.add(v.input);
     need(Object.keys(inputs).every((k) => used.has(k)), 'unused-input', 'inputs');
   }
   // topological order (earliest declared ready node first); a cycle is refused
   const placed = new Set();
+  const order = [];
   const depth = new Map();
   let waiting = nodes.slice();
   while (waiting.length) {
@@ -428,12 +456,13 @@ function validateWorkflow(data, prims) {
     need(ready !== undefined, 'cycle', 'edges');
     depth.set(ready.id, 1 + Math.max(0, ...edges.filter((e) => e.to[0] === ready.id && e.from[0] !== 'input').map((e) => depth.get(e.from[0]))));
     placed.add(ready.id);
+    order.push(ready);
     waiting = waiting.filter((n) => n !== ready);
   }
   need(Math.max(0, ...depth.values()) <= MAX_DEPTH, 'too-deep', 'nodes');
   // sensitive data may not flow into a step that sends data out
   const sensitive = new Map();
-  for (const n of nodes) {
+  for (const n of order) {
     const into = edges.filter((e) => e.to[0] === n.id);
     sensitive.set(n.id, prims.get(n.primitive)['data-class'] === 'sensitive' || Object.values(n.params).some(isBinding)
       || into.some((e) => e.from[0] === 'input' || sensitive.get(e.from[0])));

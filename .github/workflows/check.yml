@@ -38,7 +38,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: git -C pr diff --raw -z --no-renames "$BASE_SHA" "$HEAD_SHA" > "$RUNNER_TEMP/changed.raw"
+        run: git -C pr diff --raw -z --no-abbrev --no-renames "$BASE_SHA" "$HEAD_SHA" > "$RUNNER_TEMP/changed.raw"
 
       - name: Check the contribution
         env:
