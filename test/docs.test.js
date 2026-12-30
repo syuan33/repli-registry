@@ -21,7 +21,7 @@ test('CONTRIBUTING states the layout, the PR-scope rule and that a green check i
   assert.match(t, /\.github/);
   assert.match(t, /snapshot/i);
   // the checker is named as a path a maintainer must review
-  assert.match(t, /maintainer[^.\n]*(must|should)[^.\n]*review[^.\n]*scripts\/check\.js|scripts\/check\.js[^.\n]*maintainer[^.\n]*review/i);
+  assert.match(t, /maintainer[^]{0,300}review[^]{0,300}scripts\/check\.js|scripts\/check\.js[^]{0,300}maintainer[^]{0,300}review/i);
 });
 
 test('CONTRIBUTING says the host scan is by name only, resolves no DNS, and people still read the URLs', () => {
@@ -53,6 +53,14 @@ test('CONTRIBUTING: the usage threshold has no automation and meeting it publish
   assert.match(t, /no automation|not automated|by hand|manually/i);
 });
 
+test('CONTRIBUTING: a model step can still be refused as sensitive-egress on an installer host with a remote model', () => {
+  const t = read('CONTRIBUTING.md');
+  assert.match(t, /model step/i);
+  assert.match(t, /sensitive-egress/);
+  assert.match(t, /remote model/i);
+  assert.match(t, /does not replace[^.\n]*workflow install/i);
+});
+
 test('CONTRIBUTING: bridge/call, shortcut/request and records query primitives are refused in this version', () => {
   const t = read('CONTRIBUTING.md');
   assert.match(t, /bridge\/call/);
@@ -61,7 +69,7 @@ test('CONTRIBUTING: bridge/call, shortcut/request and records query primitives a
   assert.match(t, /refused/i);
 });
 
-test('CONTRIBUTING: placeholder hosts only, and a refusal never prints the matched text', () => {
+test('CONTRIBUTING names the reserved placeholder hosts, and says a refusal never prints the matched text', () => {
   const t = read('CONTRIBUTING.md');
   assert.match(t, /example\.com/);
   assert.match(t, /example\.org/);

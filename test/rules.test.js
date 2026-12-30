@@ -272,7 +272,10 @@ test('workflow.json refused: too-many-model-nodes (3 model steps)', () => {
   expectRule('too-many-model-nodes', h.good({ 'workflow.json': modelNodes(3), 'entry.json': modelEntry() }).root);
 });
 
-// sensitive-egress has no row on purpose: the installer refuses it when sensitive data reaches an egress step,
+// sensitive-egress has no row on purpose. Note: a model step (model/summarize, model/extract) is egress:false in
+// the snapshot, but on an installer's host that has a remote model the installer may still refuse a workflow
+// with a model step as sensitive-egress. This checker cannot know that host, so it does not replace
+// 'workflow install'. The reason the checker has no row: the installer refuses it when sensitive data reaches an egress step,
 // but every egress primitive in the snapshot that a workflow may use (media/fetch, media/resolve, media/download)
 // has no input port and no runtime-settable parameter, and bridge/call, shortcut/request are refused here.
 test('sensitive-egress is unreachable: no allowed egress primitive has an input port or a runtime param', () => {
@@ -410,7 +413,7 @@ const BAD_SNAPSHOTS = {
   'json without primitives': () => { const f = path.join(h.tmp(), 's.json'); fs.writeFileSync(f, '{}'); return f; },
   'empty primitives list': () => { const f = path.join(h.tmp(), 's.json'); fs.writeFileSync(f, '{"primitives":[]}'); return f; },
   'a directory': () => h.tmp(),
-  unreadable: () => { const f = path.join(h.tmp(), 's.json'); fs.copyFileSync(h.SNAPSHOT, f); fs.chmodSync(f, 0); return f; },
+  ...(typeof process.getuid === 'function' && process.getuid() === 0 ? {} : { unreadable: () => { const f = path.join(h.tmp(), 's.json'); fs.copyFileSync(h.SNAPSHOT, f); fs.chmodSync(f, 0); return f; } }),
 };
 for (const [label, make] of Object.entries(BAD_SNAPSHOTS)) {
   test(`a ${label} snapshot fails closed (rule snapshot-unusable), even for the seeds`, () => {

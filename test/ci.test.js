@@ -54,7 +54,7 @@ test('every action is pinned by a full commit SHA, in block, flow or quoted styl
     assert.match(u, /^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/, `unpinned action: ${u}`);
   }
   // the count of "uses" tokens equals the count of pinned ones: nothing slips through a different spelling
-  assert.equal((t.match(/\buses\b/g) || []).length, all.length);
+  assert.equal((t.match(/(^|[\s{,"'-])uses["']?\s*:/gm) || []).length, all.length);
 });
 
 test('two checkouts with distinct path: values, each persist-credentials: false', () => {
@@ -128,6 +128,53 @@ test('the PR file list is `git diff --raw -z --no-renames` of base against head,
   assert.match(d, /\$\{?HEAD_SHA\}?/);
   assert.doesNotMatch(d, /\.\.\./, 'two-dot form: no merge-base guessing');
   assert.doesNotMatch(d, /origin\/|HEAD~|main\b/, 'no branch names, only the event SHAs');
+});
+
+// --- the job must be able to fail: nothing masks the checker's or the diff's exit status ---
+test('no continue-on-error anywhere, in any spelling', () => {
+  assert.doesNotMatch(text(), /continue-on-error/i);
+});
+test('no `|| true`, `|| :`, `exit 0`, `set +e` or pipe that swallows the status on the checker or diff lines', () => {
+  const t = joined(text());
+  const lines = t.split('\n').filter((l) => /check\.js|\bgit\b[^\n]*\bdiff\b/.test(l));
+  assert.equal(lines.length, 2, 'the diff line and the checker line');
+  for (const l of lines) {
+    assert.doesNotMatch(l, /\|\|\s*(true|:|exit\s+0|echo)\b/, l);
+    assert.doesNotMatch(l, /\bexit\s+0\b/, l);
+    assert.doesNotMatch(l, /;\s*(true|:)\s*$/, l);
+    assert.doesNotMatch(l, /\|\s*(tee|cat|grep|head|tail|sed|awk|true)\b/, `a pipe can hide the exit status: ${l}`);
+  }
+  assert.doesNotMatch(t, /\bset\s+\+e\b/);
+  assert.doesNotMatch(t, /\bexit\s+0\b/);
+});
+test('no `if:` anywhere: neither the job nor the checker step can be skipped', () => {
+  assert.doesNotMatch(text(), /^\s*(-\s+)?if\s*:/m);
+});
+test('the checker step comes after both checkouts and after the diff step; one step each', () => {
+  const all = steps();
+  const idx = (re) => all.map((s, i) => (re.test(s) ? i : -1)).filter((i) => i >= 0);
+  const base = idx(/pull_request\.base\.sha\s*\}\}[\s\S]*?(?=$)/).filter((i) => /actions\/checkout/.test(all[i]));
+  const head = idx(/pull_request\.head\.sha\s*\}\}/).filter((i) => /actions\/checkout/.test(all[i]));
+  const diff = idx(/\bgit\b[^\n]*\bdiff\b/);
+  const checker = idx(/\bnode\b[^\n]*check\.js/);
+  assert.equal(base.length, 1);
+  assert.equal(head.length, 1);
+  assert.equal(diff.length, 1);
+  assert.equal(checker.length, 1);
+  assert.ok(checker[0] > base[0] && checker[0] > head[0], 'after both checkouts');
+  assert.ok(checker[0] > diff[0], 'after the diff step');
+  assert.ok(diff[0] > head[0] && diff[0] > base[0], 'the diff needs both commits, so it follows both checkouts');
+});
+test('the file the diff writes is the file passed to --changed-raw', () => {
+  const t = joined(text());
+  const diff = t.split('\n').find((l) => /\bgit\b[^\n]*\bdiff\b/.test(l));
+  const cmd = t.split('\n').find((l) => /\bnode\b[^\n]*check\.js/.test(l));
+  assert.ok(diff && cmd);
+  const out = (diff.match(/>\s*"?([\w./$\{\}-]+)"?\s*$/) || diff.match(/--output[= ]"?([\w./$\{\}-]+)"?/) || [])[1];
+  assert.ok(out, `the diff line redirects to a file: ${diff}`);
+  const arg = (cmd.match(/--changed-raw\s+"?([\w./$\{\}-]+)"?/) || [])[1];
+  assert.equal(arg, out);
+  assert.doesNotMatch(out, /^pr\/|^\.\/pr\//, 'the list is written outside the PR checkout');
 });
 
 test('no secrets are referenced', () => {

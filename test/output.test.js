@@ -109,7 +109,7 @@ for (const [label, [files, rule]] of Object.entries(LEAK_CASES)) {
     assert.doesNotMatch(r.out, /SyntaxError|Unexpected token|at JSON\.parse|node:internal/, 'no raw JSON.parse message or stack');
   });
 }
-test('no leak: an unexpected internal error prints no content and no stack', () => {
+test('no leak: an unterminated workflow.json prints a plain rule line, no stack and no content', () => {
   const { root, dir } = h.good();
   fs.writeFileSync(path.join(dir, 'workflow.json'), `{"name":"${SECRET}"`);
   const r = h.cli(root);
