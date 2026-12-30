@@ -48,6 +48,20 @@ const PRIVATE_HOSTS = {
   'halfwidth-ideographic-dot': 'http://nas\uFF61lan/a',
   'fullwidth-letters': 'http://\uFF2C\uFF2F\uFF23\uFF21\uFF2C\uFF28\uFF2F\uFF33\uFF34/a',
   'bare-host-in-param': 'nas.lan',
+  'backslash-after-host': 'https://nas.lan\\example.com/a',
+  'percent-5c-after-host': 'https://nas.lan%5cexample.com/a',
+  'percent-5C-upper-after-host': 'https://nas.lan%5Cexample.com/a',
+  'backslash-scheme-separator': 'http:\\\\nas.lan\\a',
+  'tab-inside-host': 'http://nas.l\tan/a',
+  'one-slash': 'http:/nas.lan/a',
+  'scheme-relative': '//nas.lan/a',
+  'scheme-relative-in-text': 'see //nas.lan/a now',
+  'zero-width-inside-host': 'http://nas\u200b.lan/a',
+  'soft-hyphen-inside-host': 'http://nas\u00ad.lan/a',
+  'variation-selector-after-host': 'http://nas.lan\uFE0F/a',
+  'control-char-inside-host': 'http://nas.l\u0001an/a',
+  'percent-utf8-fullwidth-dot': 'http://nas%EF%BC%8Elan/a',
+  'percent-utf8-ideographic-dot': 'http://nas%E3%80%82lan/a',
 };
 // every IP form, as full URLs (a URL host may be written in many ways)
 const IPS = {
@@ -75,6 +89,13 @@ const IPS = {
   'bare-ipv4': '10.0.0.5',
   'bare-ipv6': '2001:db8::1',
   'bare-ipv6-bracketed': '[2001:db8::1]',
+  'backslash-after-host': 'https://10.0.0.5\\example.com/a',
+  'percent-5c-after-host': 'https://10.0.0.5%5cexample.com/a',
+  'scheme-relative': '//10.0.0.5/a',
+  'one-slash': 'http:/10.0.0.5/a',
+  'tab-inside': 'http://10.0.\t0.5/a',
+  'zero-width-inside': 'http://10\u200b.0.0.5/a',
+  'percent-utf8-fullwidth-digits': 'http://%EF%BC%91%EF%BC%90.0.0.5/a',
 };
 const PATHS = {
   'mac-home': '/Users/example/notes.txt',
@@ -87,6 +108,9 @@ const PATHS = {
   'percent-encoded-slashes': '%2FUsers%2Fexample%2Fx',
   'percent-encoded-traversal': '%2e%2e%2fnotes.txt',
   'fullwidth-solidus': '\uFF0FUsers\uFF0Fexample\uFF0Fx',
+  'file-one-slash': 'file:/etc/hosts',
+  'file-one-slash-upper': 'FILE:/etc/hosts',
+  'file-zero-width': 'fi\u200ble:///etc/hosts',
 };
 
 const inParam = (v) => {
@@ -250,4 +274,64 @@ test('file names, versions and abbreviations in literals are not hosts', () => {
   const e = h.baseEntry();
   e.description = w.description;
   assert.deepEqual(h.run(h.good({ 'workflow.json': w, 'entry.json': e }).root).refusals, []);
+});
+
+test('ordinary text with slashes, backslashes and percent signs stays accepted', () => {
+  const d = 'Use and/or, a/b, 1/2, x//y, see https://example.com/a/b and http://example.org//x, // is a comment, 50% off, a\\b';
+  const w = h.baseWorkflow();
+  w.description = d;
+  const e = h.baseEntry();
+  e.description = d;
+  const res = h.run(h.good({ 'workflow.json': w, 'entry.json': e }).root);
+  assert.deepEqual(res.refusals, []);
+});
+
+// size cap on a scanned literal, and timing
+const noteIn = (v) => {
+  const w = h.baseWorkflow();
+  w.note = v;
+  return h.good({ 'workflow.json': w }).root;
+};
+test('a literal over 4096 characters is refused as literal-too-long (and not echoed)', () => {
+  const res = expectScan('literal-too-long', noteIn('x'.repeat(5000)), 'note');
+  assert.ok(!JSON.stringify(res).includes('xxxxxxxx'));
+});
+test('a literal of exactly 4096 characters is not refused for length', () => {
+  assert.ok(!h.rulesOf(h.run(noteIn('x'.repeat(4096)))).includes('literal-too-long'));
+});
+test('a long literal inside a list is refused as well', () => {
+  expectScan('literal-too-long', noteIn(['ok', 'y'.repeat(5000)]), 'note[1]');
+});
+const ADVERSARIAL = {
+  'scheme and colons': () => 'a://' + ':'.repeat(30000),
+  'repeated scheme': () => 'a://'.repeat(10000),
+  'password and spaces': () => 'password' + ' '.repeat(30000) + 'x',
+  'slashes': () => '/'.repeat(40000),
+  'at signs': () => 'a@'.repeat(15000),
+  'dots': () => 'a.'.repeat(20000),
+  'percent runs': () => '%41'.repeat(15000),
+  'digits and spaces': () => '1 '.repeat(20000),
+  'bearer': () => 'Bearer ' + 'a'.repeat(30000),
+  'userinfo': () => 'http://' + 'a:'.repeat(15000),
+  'dashes': () => '-'.repeat(30000),
+};
+for (const [label, make] of Object.entries(ADVERSARIAL)) {
+  test(`a 60 KB adversarial literal is handled in bounded time: ${label}`, () => {
+    const root = noteIn(make());
+    const t0 = Date.now();
+    const r = h.cli(root, [], 20000);
+    const ms = Date.now() - t0;
+    assert.notEqual(r.status, null, 'no timeout');
+    assert.equal(r.status, 1);
+    assert.match(r.out, /literal-too-long/);
+    assert.ok(ms < 4000, `took ${ms} ms`);
+  });
+}
+test('adversarial literals just under the cap are scanned in bounded time', () => {
+  const t0 = Date.now();
+  for (const make of Object.values(ADVERSARIAL)) h.run(noteIn(make().slice(0, 4000)));
+  const ms = Date.now() - t0;
+  assert.ok(ms < 3000, `took ${ms} ms`);
+  assert.ok(h.run(noteIn('a://' + ':'.repeat(4000))).refusals.length > 0, 'and the scan really ran (not-implemented does not count)');
+  assert.ok(h.rulesOf(h.run(noteIn('x'.repeat(4000)))).includes('invalid-shape'));
 });

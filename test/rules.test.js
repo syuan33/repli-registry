@@ -536,3 +536,66 @@ test('refused: file-too-large for a huge sparse file, without reading it', () =>
 test('refused: extra-file also for a dot file and an empty file', () => {
   expectRule('extra-file', h.good({ '.hidden': '' }).root);
 });
+
+// --- sensitivity follows data flow, not declaration order (P1c) ---
+const fetchTextSnapshot = () => altSnapshot((sn) => { prim(sn, 'media/fetch').inputs = { text: 'text' }; });
+const fetchEntryFor = (extra = []) => ({
+  ...h.baseEntry(),
+  primitives: [{ id: 'media/fetch', version: '1.0.0' }, ...extra, { id: 'work-fs/read', version: '1.0.0' }].sort((a, b) => a.id.localeCompare(b.id)),
+  permissions: ['network', 'storage'],
+  'side-effects': ['local-artifact', 'none'],
+});
+test('guard: egress step declared BEFORE its sensitive source is still refused as sensitive-egress', () => {
+  const w = {
+    name: h.NAME,
+    nodes: [{ id: 'fetch', primitive: 'media/fetch', params: { url: 'https://example.com/a' } }, { id: 'read', primitive: 'work-fs/read', params: { path: 'notes.txt' } }],
+    edges: [{ from: 'read.content', to: 'fetch.text' }],
+  };
+  expectRule('sensitive-egress', h.good({ 'workflow.json': w, 'entry.json': fetchEntryFor() }).root, { snapshot: fetchTextSnapshot() });
+});
+test('guard: egress step and an intermediate step both declared before the sensitive source are still refused', () => {
+  const w = {
+    name: h.NAME,
+    nodes: [
+      { id: 'fetch', primitive: 'media/fetch', params: { url: 'https://example.com/a' } },
+      { id: 'sum', primitive: 'text/summary', params: {} },
+      { id: 'read', primitive: 'work-fs/read', params: { path: 'notes.txt' } },
+    ],
+    edges: [{ from: 'read.content', to: 'sum.text' }, { from: 'sum.summary', to: 'fetch.text' }],
+  };
+  expectRule('sensitive-egress', h.good({ 'workflow.json': w, 'entry.json': fetchEntryFor([{ id: 'text/summary', version: '1.0.0' }]) }).root, { snapshot: fetchTextSnapshot() });
+});
+test('guard: a reversed declaration through a run input is still refused', () => {
+  const w = {
+    name: h.NAME,
+    inputs: { t: { type: 'string', max: 100 } },
+    nodes: [{ id: 'fetch', primitive: 'media/fetch', params: { url: 'https://example.com/a' } }, { id: 'sum', primitive: 'text/summary', params: {} }],
+    edges: [{ from: 'input.t', to: 'sum.text' }, { from: 'sum.summary', to: 'fetch.text' }],
+  };
+  expectRule('sensitive-egress', h.good({ 'workflow.json': w }).root, { snapshot: fetchTextSnapshot() });
+});
+test('a model step declared before its sensitive source is still accepted (M2 model rule)', () => {
+  const w = {
+    name: h.NAME,
+    nodes: [{ id: 'm0', primitive: 'model/summarize', params: { 'max-words': 50 } }, { id: 'read', primitive: 'work-fs/read', params: { path: 'notes.txt' } }],
+    edges: [{ from: 'read.content', to: 'm0.text' }],
+  };
+  assert.deepEqual(h.run(h.good({ 'workflow.json': w, 'entry.json': modelEntry() }).root).refusals, []);
+});
+test('a valid workflow may declare steps in reverse order', () => {
+  const w = wf((x) => { x.nodes.reverse(); });
+  assert.deepEqual(h.run(h.good({ 'workflow.json': w }).root).refusals, []);
+});
+
+// --- an input binding names its input by a string (P3) ---
+for (const [label, v] of [['an array', ['f']], ['a number', 5], ['null', null], ['an object', { f: 1 }]]) {
+  test(`workflow.json refused: unknown-input (binding names its input as ${label})`, () => {
+    const w = withInputs({ f: { type: 'file-name' } }, { path: { input: v } });
+    expectRule('unknown-input', h.good({ 'workflow.json': w }).root);
+  });
+}
+test('an array binding does not count as a use of the input', () => {
+  const w = withInputs({ f: { type: 'file-name' } }, { path: { input: ['f'] } });
+  const res = h.run(h.good({ 'workflow.json': w }).root);
+  assert.ok(h.rulesOf(res).includes('unknown-input'));
+});

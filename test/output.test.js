@@ -167,3 +167,10 @@ test('--changed and --changed-raw together, or --changed-raw without --author, i
   assert.equal(h.cli(root, ['--changed-raw', f]).status, 64);
   assert.equal(h.cli(root, ['--changed', f]).status, 64);
 });
+
+test('--changed-raw: abbreviated object ids (a diff without --no-abbrev) are refused, not guessed', () => {
+  const text = `:100644 100644 abc1234 def5678 M\0${OWN}/workflow.json\0`;
+  const r = cliRaw(h.good().root, text);
+  assert.equal(r.status, 1);
+  assert.match(r.out, /bad-change-list/);
+});

@@ -107,3 +107,10 @@ test('the seeds carry author, license and are listed with their derived permissi
   // the checker itself must agree the folder is accepted; today it answers not-implemented
   assert.equal(h.run(h.REPO).ok, true);
 });
+
+test('CONTRIBUTING states that the PR diff is taken against the base commit, so a branch behind main must be updated', () => {
+  const t = read('CONTRIBUTING.md');
+  assert.match(t, /(up to date|rebase|merge main|merge the base)[^.\n]*/i);
+  assert.match(t, /behind[^.\n]*(main|base)[^.\n]*(refused|fails?|shows?)|(refused|fails?|shows?)[^.\n]*behind[^.\n]*(main|base)/i);
+  assert.match(t, /base commit/i);
+});

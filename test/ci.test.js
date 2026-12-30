@@ -124,6 +124,7 @@ test('the PR file list is `git diff --raw -z --no-renames` of base against head,
   assert.match(d, /--raw/);
   assert.match(d, /(^|\s)-z(\s|$)/);
   assert.match(d, /--no-renames/);
+  assert.match(d, /--no-abbrev/, 'full 40-character ids: the checker reads only those');
   assert.match(d, /\$\{?BASE_SHA\}?/);
   assert.match(d, /\$\{?HEAD_SHA\}?/);
   assert.doesNotMatch(d, /\.\.\./, 'two-dot form: no merge-base guessing');
