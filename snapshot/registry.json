@@ -1,0 +1,1528 @@
+{
+  "header": {
+    "daemon": "repli-pipeline-daemon (standalone pipeline daemon only; not the general repli-daemon)",
+    "generated-by": "repli.daemon.registry-export (npx shadow-cljs compile registry-export, then node repli-mobile/out/repli-registry-export.js); never edit by hand, CI regenerates it and fails on any difference",
+    "actions-verified-by": "examples",
+    "actions-note": "an action list is curated. A skill renaming an action in its own source is caught only if an example uses it.",
+    "executable-note": "executable allow: policy answers allow and the example runs in CI. executable confirm-required means that, once the operator enables the skill in the skills catalog and grants its permissions, execute-skill answers with a confirmation request (never a result), so there is no example; by default the skill is disabled (ERR-SKILL-DISABLED) and execute-skill returns an error, not a confirmation request, and without the permission grant policy denies; an absent example is not evidence that an action does not exist. executable unavailable-in-standalone: a call can only fail, see the note of the entry; CI enables the skill and grants its permissions in a scratch catalog, executes the probe against the built daemon and fails unless the skill answers the error code pinned in probe-expect (a success, a JSON-RPC error such as disabled or denied, another code, a timeout or a daemon exit all fail).",
+    "actions-unchecked": [
+      "skill/ai-usage-dashboard",
+      "skill/health",
+      "skill/local-store",
+      "skill/media-fetch",
+      "skill/media-resolve",
+      "skill/media-transcode",
+      "skill/publisher",
+      "skill/recommender",
+      "skill/records-query",
+      "skill/reviewer",
+      "skill/roest",
+      "skill/shell-exec",
+      "skill/skill-forge",
+      "skill/tiff-icc",
+      "skill/work-fs"
+    ],
+    "unchecked-note": "unchecked means those actions come from curated data and are verified only through examples. The other allow skills expose their own valid-action set, which a test compares with the curated list.",
+    "examples-unavailable": [
+      "skill/ai-usage-dashboard",
+      "skill/health",
+      "skill/local-store",
+      "skill/media-fetch",
+      "skill/media-resolve",
+      "skill/media-transcode",
+      "skill/records-query",
+      "skill/roest",
+      "skill/run-lookup",
+      "skill/shell-exec",
+      "skill/skill-forge",
+      "skill/tiff-icc",
+      "skill/work-fs"
+    ]
+  },
+  "skills": [
+    {
+      "id": "skill/diff",
+      "version": "1.0.0",
+      "permissions": [
+        "none"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "data-science",
+        "diff",
+        "pure",
+        "versioning"
+      ],
+      "executable": "allow",
+      "actions": [
+        "diff",
+        "patch",
+        "summarize"
+      ],
+      "example": {
+        "action": "diff",
+        "params": {
+          "after": {
+            "a": 2
+          },
+          "before": {
+            "a": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "skill/graph",
+      "version": "1.0.0",
+      "permissions": [
+        "none"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "algorithm",
+        "graph",
+        "pure"
+      ],
+      "executable": "allow",
+      "actions": [
+        "dijkstra",
+        "topological-sort",
+        "connected-components",
+        "pagerank",
+        "trie-build",
+        "trie-search",
+        "aho-corasick",
+        "viterbi"
+      ],
+      "example": {
+        "action": "trie-build",
+        "params": {
+          "words": [
+            "ab",
+            "ac"
+          ]
+        }
+      }
+    },
+    {
+      "id": "skill/pipeline",
+      "version": "1.0.0",
+      "permissions": [
+        "none"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "etl",
+        "pipeline",
+        "pure",
+        "workflow"
+      ],
+      "executable": "allow",
+      "actions": [
+        "validate-pipeline",
+        "compile-workflow",
+        "list-steps"
+      ],
+      "example": {
+        "action": "validate-pipeline",
+        "params": {
+          "pipeline": {
+            "id": "pipeline/example",
+            "steps": [
+              {
+                "id": "transform",
+                "params": {
+                  "action": "transform"
+                },
+                "skill-id": "skill/data-proc"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "skill/schema-inference",
+      "version": "1.0.0",
+      "permissions": [
+        "none"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "data-science",
+        "pure",
+        "schema"
+      ],
+      "executable": "allow",
+      "actions": [
+        "infer-schema",
+        "validate-data",
+        "diff-schemas",
+        "suggest-indexes"
+      ],
+      "example": {
+        "action": "infer-schema",
+        "params": {
+          "records": [
+            {
+              "id": 1,
+              "name": "a"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "skill/outbound-guard",
+      "version": "1.0.0",
+      "permissions": [
+        "none"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "outbound-guard",
+        "pure",
+        "redaction",
+        "security"
+      ],
+      "executable": "allow",
+      "example": {
+        "action": "default",
+        "params": {
+          "text": "hello"
+        }
+      }
+    },
+    {
+      "id": "skill/publisher",
+      "version": "1.0.0",
+      "permissions": [
+        "read"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "documentation",
+        "meta"
+      ],
+      "executable": "allow",
+      "actions": [
+        "document",
+        "batch-document",
+        "diff-doc"
+      ],
+      "example": {
+        "action": "document",
+        "params": {
+          "descriptor": {
+            "actions": {
+              "go": {}
+            },
+            "id": "skill/demo",
+            "permissions": [],
+            "risk-level": "low",
+            "tags": [],
+            "version": "1.0.0"
+          }
+        }
+      }
+    },
+    {
+      "id": "skill/recommender",
+      "version": "1.0.0",
+      "permissions": [
+        "read"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "discovery",
+        "index",
+        "meta"
+      ],
+      "executable": "allow",
+      "actions": [
+        "index",
+        "query",
+        "suggest"
+      ],
+      "example": {
+        "action": "query",
+        "params": {
+          "index": {},
+          "intent": "diff"
+        }
+      }
+    },
+    {
+      "id": "skill/skill-forge",
+      "version": "1.0.0",
+      "permissions": [
+        "read"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "meta",
+        "tdd",
+        "tooling"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "validate",
+        "analyze",
+        "instantiate",
+        "diff"
+      ],
+      "note": "refused since Issue #254: every action answers code-skills-removed; nothing is compiled or created.",
+      "probe": {
+        "action": "validate",
+        "params": {
+          "descriptor": {
+            "id": ":skill/demo",
+            "version": "1.0.0"
+          }
+        }
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "code-skills-removed",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    },
+    {
+      "id": "skill/reviewer",
+      "version": "1.1.0",
+      "permissions": [
+        "read"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "compliance",
+        "meta",
+        "review"
+      ],
+      "executable": "allow",
+      "actions": [
+        "review",
+        "extract-pattern",
+        "batch-review",
+        "weighted-consensus",
+        "compare"
+      ],
+      "example": {
+        "action": "review",
+        "params": {
+          "artifact": {
+            "compliance": {}
+          }
+        }
+      }
+    },
+    {
+      "id": "skill/ai-usage-dashboard",
+      "version": "1.0.0",
+      "permissions": [
+        "storage"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "ai",
+        "analytics"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "collect",
+        "report",
+        "chart"
+      ],
+      "note": "all three actions call fp/sqlite-query or fp/sqlite-write on the ctx :sqlite-client, which the daemon never injects (gate/build-ctx supplies only :granted-permissions, credentials, :http-client and :llm for :network skills, :policy); the call on the nil client throws inside the skill and the kernel answers the fixed :skill-exception. The docstring of daemon/skills.cljs about this skill is stale, do not rely on it.",
+      "probe": {
+        "action": "report",
+        "params": {}
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "skill-exception",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    },
+    {
+      "id": "skill/resend-email",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "high",
+      "tags": [
+        "email"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/tavily-search",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "search"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/gdocs",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "high",
+      "tags": [
+        "google"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/outlook",
+      "version": "1.0.0",
+      "permissions": [
+        "network",
+        "storage"
+      ],
+      "risk-level": "high",
+      "tags": [
+        "email"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/imessage",
+      "version": "1.0.0",
+      "permissions": [
+        "system"
+      ],
+      "risk-level": "high",
+      "tags": [
+        "messaging"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/process-launcher",
+      "version": "1.0.0",
+      "permissions": [
+        "system"
+      ],
+      "risk-level": "high",
+      "tags": [
+        "process"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/opencode",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "ai",
+        "coding"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/stripe",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "finance",
+        "payments"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/typefully",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "high",
+      "tags": [
+        "social",
+        "writing"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/image-gen",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "ai",
+        "generative",
+        "image"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/online-media",
+      "version": "2.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "audio",
+        "bridge",
+        "media",
+        "video"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/pptx",
+      "version": "1.0.0",
+      "permissions": [
+        "system"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "documents",
+        "presentation"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/health",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "health",
+        "wellness"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "sync",
+        "report"
+      ],
+      "note": "both actions first require ctx :platform-os :macos, which gate/build-ctx never supplies, so both actions (:sync and :report) answer :platform-unsupported on the real daemon. Behind that gate :sync would hard-return :experimental-disabled (no provider host, Issue #45) and :report would need a ctx :sqlite-client, also never injected. Injecting :http-client (it is injected for this :network skill) changes nothing.",
+      "probe": {
+        "action": "report",
+        "params": {}
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "platform-unsupported",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    },
+    {
+      "id": "skill/intake",
+      "version": "1.0.0",
+      "permissions": [
+        "system"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "asr",
+        "audio",
+        "transcription"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/roest",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "analysis",
+        "engineering"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "analyze",
+        "report"
+      ],
+      "note": "roest.cljs ignores its context entirely: after checking that sample-id is present, :analyze and :report hard-return :experimental-disabled (Issue #45: no real provider host and no network allow-list contract exist). The wire reply is :unrecognized-status instead: the runtime (skill/runtime.cljs project-failure) maps an error code that is not registered in skill/error_codes.cljs to :unrecognized-status. The pinned wire code is therefore weaker evidence than for the other three entries: if the runtime later registers :experimental-disabled the pinned probe fails visibly and the pin must be updated. Injecting :http-client (it is injected for this :network skill) would change nothing.",
+      "probe": {
+        "action": "analyze",
+        "params": {
+          "sample-id": "sample-1"
+        }
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "unrecognized-status",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    },
+    {
+      "id": "skill/tiff-icc",
+      "version": "1.0.0",
+      "permissions": [
+        "system"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "color",
+        "icc",
+        "image"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "analyze",
+        "convert"
+      ],
+      "note": "both actions run ffprobe/ffmpeg through fp/shell-exec on the ctx :shell-executor, which the daemon never injects; the call on the nil executor throws inside the skill and the kernel answers the fixed :skill-exception.",
+      "probe": {
+        "action": "analyze",
+        "params": {
+          "src": "sample.tiff"
+        }
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "skill-exception",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    },
+    {
+      "id": "skill/sculta-3d",
+      "version": "2.0.0",
+      "permissions": [
+        "read",
+        "system"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "3d",
+        "cad",
+        "local",
+        "modeling",
+        "sculta"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/sculta-3d-plan",
+      "version": "1.0.0",
+      "permissions": [
+        "read",
+        "system"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "3d",
+        "cad",
+        "local",
+        "planner",
+        "sculta"
+      ],
+      "executable": "confirm-required",
+      "actions": [
+        "plan",
+        "export"
+      ]
+    },
+    {
+      "id": "skill/data-proc",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "bridge",
+        "data-science",
+        "pandas"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/plot",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "bridge",
+        "data-science",
+        "visualization"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/media-fetch",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "fetch",
+        "media",
+        "network"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "fetch"
+      ],
+      "note": "media-fetch fetches one https URL whose host is in the operator allow-list REPLI_MEDIA_FETCH_ALLOW; the standalone daemon starts without that variable, so every call is refused with the registered wire code :unavailable (the skill's own refusal name is no-allow-list; the runtime maps only registered codes through). The skill takes exactly {:url} (optionally with :action :fetch).",
+      "probe": {
+        "action": "fetch",
+        "params": {
+          "url": "https://media.example.org/probe.mp3"
+        }
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "unavailable",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    },
+    {
+      "id": "skill/media-resolve",
+      "version": "1.0.0",
+      "permissions": [
+        "network"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "bridge",
+        "host",
+        "media",
+        "network"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "download",
+        "resolve"
+      ],
+      "note": "media-resolve resolves or downloads one https URL whose host is in the operator allow-list REPLI_MEDIA_FETCH_ALLOW through the loopback Python media bridge REPLI_PYTHON_BRIDGE_URL (a literal 127.x.y.z or [::1] http url); the standalone daemon starts with neither variable, so every call is refused with the registered wire code :unavailable before the bridge is contacted. The skill takes {:url} with optional :action (:resolve or :download) and :format (best, audio or video).",
+      "probe": {
+        "action": "resolve",
+        "params": {
+          "url": "https://media.example.org/watch?v=probe"
+        }
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "unavailable",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    },
+    {
+      "id": "skill/media-transcode",
+      "version": "1.0.0",
+      "permissions": [
+        "network",
+        "storage"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "bridge",
+        "host",
+        "media",
+        "storage"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "transcode"
+      ],
+      "note": "media-transcode converts the file of one single-use host fetch record to a closed format through the loopback Python media bridge; the standalone daemon starts without REPLI_PYTHON_BRIDGE_URL and the per-run bridge secret, so every call is refused with the registered wire code :unavailable (before the single-use record is consumed and before any bridge is contacted). The skill takes exactly {:record-id :format} (optionally with :action :transcode); the record id is host-held and is never supplied by a client of the pipeline entry.",
+      "probe": {
+        "action": "transcode",
+        "params": {
+          "format": "mp3",
+          "record-id": "fm-probe"
+        }
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "unavailable",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    },
+    {
+      "id": "skill/local-store",
+      "version": "1.0.0",
+      "permissions": [
+        "storage"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "media",
+        "storage",
+        "store"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "store"
+      ],
+      "note": "local-store copies the file of one host fetch record into the operator share folder REPLI_SHARE_DIR; the standalone daemon starts without that variable, so every call is refused with the registered wire code :unavailable (the skill's own refusal name is no-share-dir). The skill takes exactly {:record-id} (optionally with :action :store); the record id is host-held and is never supplied by a client of the pipeline entry.",
+      "probe": {
+        "action": "store",
+        "params": {
+          "record-id": "fm-probe"
+        }
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "unavailable",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    },
+    {
+      "id": "skill/work-fs",
+      "version": "1.0.0",
+      "permissions": [
+        "storage"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "fs",
+        "storage",
+        "work"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "list",
+        "read",
+        "write"
+      ],
+      "note": "work-fs provides bounded :list, :read and :write operations inside the operator-configured REPLI_WORK_DIR; the standalone daemon starts without that variable, so every call is refused with the registered wire code :unavailable (the skill's own refusal name is no-work-dir).",
+      "probe": {
+        "action": "list",
+        "params": {}
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "unavailable",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    },
+    {
+      "id": "skill/shell-exec",
+      "version": "1.0.0",
+      "permissions": [
+        "system"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "exec",
+        "media",
+        "system"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "run"
+      ],
+      "note": "shell-exec runs allow-listed typed commands (ffmpeg-probe, ffmpeg-convert) via execFile (shell: false) inside REPLI_WORK_DIR; the standalone daemon starts without REPLI_CMD_ALLOW, so every call is refused with the registered wire code :unavailable (the skill's own refusal name is no-cmd-allow).",
+      "probe": {
+        "action": "run",
+        "params": {
+          "command-id": "ffmpeg-probe",
+          "input": "probe.wav"
+        }
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "unavailable",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    },
+    {
+      "id": "skill/run-lookup",
+      "version": "1.0.0",
+      "permissions": [
+        "storage"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "read-only",
+        "runs",
+        "storage"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "list",
+        "show"
+      ],
+      "note": "run-lookup provides read-only :list and :show over REPLI_PIPELINE_RUN_DIR; the standalone daemon starts without REPLI_RUN_LOOKUP_ALLOW=1, so every call is refused with the registered wire code :unavailable (the skill's own refusal name is run-lookup-disabled).",
+      "probe": {
+        "action": "list",
+        "params": {}
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "unavailable",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    },
+    {
+      "id": "skill/host-bridge",
+      "version": "1.0.0",
+      "permissions": [
+        "system"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "bridge",
+        "host"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/shortcut-request",
+      "version": "1.0.0",
+      "permissions": [
+        "system"
+      ],
+      "risk-level": "medium",
+      "tags": [
+        "host",
+        "shortcut"
+      ],
+      "executable": "confirm-required"
+    },
+    {
+      "id": "skill/records-query",
+      "version": "1.0.0",
+      "permissions": [
+        "storage"
+      ],
+      "risk-level": "low",
+      "tags": [
+        "host",
+        "records",
+        "storage"
+      ],
+      "executable": "unavailable-in-standalone",
+      "actions": [
+        "query",
+        "fetch"
+      ],
+      "note": "records-query makes a pending request for stored records (:query, answers only a request id) and returns them once after the operator approved it on the host (:fetch); the standalone daemon starts without REPLI_RECORDS_DIR, so every call is refused with the registered wire code :unavailable.",
+      "probe": {
+        "action": "query",
+        "params": {}
+      },
+      "probe-expect": {
+        "completion": "failed",
+        "error-code": "unavailable",
+        "status": "error",
+        "success": false,
+        "summary-message": "Skill execution failed"
+      }
+    }
+  ],
+  "primitives": [
+    {
+      "id": "work-fs/list",
+      "version": "1.0.0",
+      "params": {
+        "path": {
+          "max": 1024,
+          "required": false,
+          "type": "string"
+        }
+      },
+      "runtime-params": {},
+      "inputs": {},
+      "outputs": {
+        "entries": "text"
+      },
+      "permissions": [
+        "storage"
+      ],
+      "side-effect": "none",
+      "data-class": "sensitive",
+      "egress": false,
+      "host-requirement": "work-dir",
+      "runnable": true
+    },
+    {
+      "id": "work-fs/read",
+      "version": "1.0.0",
+      "params": {
+        "path": {
+          "max": 1024,
+          "required": true,
+          "type": "string"
+        }
+      },
+      "runtime-params": {
+        "path": "file-name"
+      },
+      "inputs": {},
+      "outputs": {
+        "content": "text"
+      },
+      "permissions": [
+        "storage"
+      ],
+      "side-effect": "none",
+      "data-class": "sensitive",
+      "egress": false,
+      "host-requirement": "work-dir",
+      "runnable": true
+    },
+    {
+      "id": "work-fs/write",
+      "version": "1.0.0",
+      "params": {
+        "path": {
+          "max": 1024,
+          "required": true,
+          "type": "string"
+        }
+      },
+      "runtime-params": {
+        "path": "file-name"
+      },
+      "inputs": {
+        "content": "text"
+      },
+      "outputs": {
+        "receipt": "receipt"
+      },
+      "permissions": [
+        "storage"
+      ],
+      "side-effect": "local-artifact",
+      "data-class": "sensitive",
+      "egress": false,
+      "host-requirement": "work-dir",
+      "runnable": true
+    },
+    {
+      "id": "table/transform",
+      "version": "1.0.0",
+      "params": {
+        "column": {
+          "max": 128,
+          "required": true,
+          "type": "string"
+        },
+        "operator": {
+          "required": true,
+          "type": "enum",
+          "values": [
+            "eq",
+            "gte",
+            "lte"
+          ]
+        },
+        "value": {
+          "max": 1000000000000000,
+          "min": -1000000000000000,
+          "required": true,
+          "type": "number"
+        }
+      },
+      "runtime-params": {},
+      "inputs": {
+        "table": "text"
+      },
+      "outputs": {
+        "table": "text"
+      },
+      "permissions": [
+        "network"
+      ],
+      "side-effect": "none",
+      "data-class": "public",
+      "egress": false,
+      "host-requirement": "python-bridge",
+      "runnable": false
+    },
+    {
+      "id": "table/join",
+      "version": "1.0.0",
+      "params": {
+        "how": {
+          "required": true,
+          "type": "enum",
+          "values": [
+            "inner",
+            "left",
+            "right",
+            "outer"
+          ]
+        },
+        "on": {
+          "max": 128,
+          "required": true,
+          "type": "string"
+        }
+      },
+      "runtime-params": {},
+      "inputs": {
+        "left": "text",
+        "right": "text"
+      },
+      "outputs": {
+        "table": "text"
+      },
+      "permissions": [
+        "network"
+      ],
+      "side-effect": "none",
+      "data-class": "public",
+      "egress": false,
+      "host-requirement": "python-bridge",
+      "runnable": false
+    },
+    {
+      "id": "chart/plot",
+      "version": "1.0.0",
+      "params": {
+        "plot-type": {
+          "required": true,
+          "type": "enum",
+          "values": [
+            "line",
+            "bar",
+            "scatter",
+            "histogram",
+            "box",
+            "violin",
+            "pie",
+            "heatmap",
+            "area",
+            "scatter-3d"
+          ]
+        },
+        "title": {
+          "max": 200,
+          "required": false,
+          "type": "string"
+        }
+      },
+      "runtime-params": {},
+      "inputs": {
+        "table": "text"
+      },
+      "outputs": {
+        "image": "image"
+      },
+      "permissions": [
+        "network"
+      ],
+      "side-effect": "local-artifact",
+      "data-class": "public",
+      "egress": false,
+      "host-requirement": "python-bridge",
+      "runnable": false
+    },
+    {
+      "id": "text/summary",
+      "version": "1.0.0",
+      "params": {
+        "max-lines": {
+          "max": 100,
+          "min": 1,
+          "required": false,
+          "type": "int"
+        }
+      },
+      "runtime-params": {
+        "max-lines": "int"
+      },
+      "inputs": {
+        "text": "text"
+      },
+      "outputs": {
+        "summary": "text"
+      },
+      "permissions": [],
+      "side-effect": "none",
+      "data-class": "public",
+      "egress": false,
+      "host-requirement": "none",
+      "runnable": true
+    },
+    {
+      "id": "media/fetch",
+      "version": "1.0.0",
+      "params": {
+        "url": {
+          "max": 2048,
+          "required": true,
+          "type": "string"
+        }
+      },
+      "runtime-params": {},
+      "inputs": {},
+      "outputs": {
+        "media": "media"
+      },
+      "permissions": [
+        "network"
+      ],
+      "side-effect": "local-artifact",
+      "data-class": "public",
+      "egress": true,
+      "host-requirement": "media-allow-list",
+      "runnable": true
+    },
+    {
+      "id": "media/store",
+      "version": "1.0.0",
+      "params": {},
+      "runtime-params": {},
+      "inputs": {
+        "media": "media"
+      },
+      "outputs": {
+        "receipt": "receipt"
+      },
+      "permissions": [
+        "storage"
+      ],
+      "side-effect": "local-artifact",
+      "data-class": "public",
+      "egress": false,
+      "host-requirement": "share-dir",
+      "runnable": true
+    },
+    {
+      "id": "media/resolve",
+      "version": "1.0.0",
+      "params": {
+        "format": {
+          "required": false,
+          "type": "enum",
+          "values": [
+            "best",
+            "audio",
+            "video"
+          ]
+        },
+        "url": {
+          "max": 2048,
+          "required": true,
+          "type": "string"
+        }
+      },
+      "runtime-params": {},
+      "inputs": {},
+      "outputs": {
+        "metadata": "text"
+      },
+      "permissions": [
+        "network"
+      ],
+      "side-effect": "none",
+      "data-class": "public",
+      "egress": true,
+      "host-requirement": "media-bridge",
+      "runnable": true
+    },
+    {
+      "id": "media/download",
+      "version": "1.0.0",
+      "params": {
+        "format": {
+          "required": false,
+          "type": "enum",
+          "values": [
+            "best",
+            "audio",
+            "video"
+          ]
+        },
+        "url": {
+          "max": 2048,
+          "required": true,
+          "type": "string"
+        }
+      },
+      "runtime-params": {},
+      "inputs": {},
+      "outputs": {
+        "media": "media"
+      },
+      "permissions": [
+        "network"
+      ],
+      "side-effect": "local-artifact",
+      "data-class": "public",
+      "egress": true,
+      "host-requirement": "media-bridge",
+      "runnable": true
+    },
+    {
+      "id": "media/transcode",
+      "version": "1.0.0",
+      "params": {
+        "format": {
+          "required": true,
+          "type": "enum",
+          "values": [
+            "mp3",
+            "m4a",
+            "mp4",
+            "wav",
+            "ogg",
+            "flac"
+          ]
+        }
+      },
+      "runtime-params": {},
+      "inputs": {
+        "media": "media"
+      },
+      "outputs": {
+        "media": "media"
+      },
+      "permissions": [
+        "network",
+        "storage"
+      ],
+      "side-effect": "local-artifact",
+      "data-class": "public",
+      "egress": false,
+      "host-requirement": "media-bridge",
+      "runnable": true
+    },
+    {
+      "id": "bridge/call",
+      "version": "1.0.0",
+      "params": {
+        "args": {
+          "max": 4096,
+          "required": false,
+          "type": "string"
+        },
+        "function": {
+          "max": 128,
+          "required": true,
+          "type": "string"
+        }
+      },
+      "runtime-params": {
+        "args": "string"
+      },
+      "inputs": {},
+      "outputs": {
+        "result": "text"
+      },
+      "permissions": [
+        "system"
+      ],
+      "side-effect": "external",
+      "data-class": "sensitive",
+      "egress": true,
+      "host-requirement": "host-bridge",
+      "runnable": true
+    },
+    {
+      "id": "shortcut/request",
+      "version": "1.0.0",
+      "params": {
+        "shortcut": {
+          "max": 128,
+          "required": true,
+          "type": "string"
+        },
+        "text": {
+          "max": 2000,
+          "required": false,
+          "type": "string"
+        }
+      },
+      "runtime-params": {},
+      "inputs": {},
+      "outputs": {
+        "link": "text"
+      },
+      "permissions": [
+        "system"
+      ],
+      "side-effect": "external",
+      "data-class": "sensitive",
+      "egress": true,
+      "host-requirement": "shortcut-bridge",
+      "runnable": true
+    },
+    {
+      "id": "records/query-request",
+      "version": "1.0.0",
+      "params": {
+        "flow": {
+          "max": 256,
+          "required": false,
+          "type": "string"
+        },
+        "max-records": {
+          "max": 100,
+          "min": 1,
+          "required": false,
+          "type": "int"
+        },
+        "since": {
+          "max": 64,
+          "required": false,
+          "type": "string"
+        },
+        "until": {
+          "max": 64,
+          "required": false,
+          "type": "string"
+        },
+        "where": {
+          "max": 1024,
+          "required": false,
+          "type": "string"
+        }
+      },
+      "runtime-params": {},
+      "inputs": {},
+      "outputs": {
+        "request-id": "text"
+      },
+      "permissions": [
+        "storage"
+      ],
+      "side-effect": "local-artifact",
+      "data-class": "sensitive",
+      "egress": false,
+      "host-requirement": "none",
+      "runnable": true
+    },
+    {
+      "id": "records/query-fetch",
+      "version": "1.0.0",
+      "params": {
+        "request-id": {
+          "max": 128,
+          "required": true,
+          "type": "string"
+        }
+      },
+      "runtime-params": {},
+      "inputs": {},
+      "outputs": {
+        "records": "text"
+      },
+      "permissions": [
+        "storage"
+      ],
+      "side-effect": "local-artifact",
+      "data-class": "sensitive",
+      "egress": false,
+      "host-requirement": "none",
+      "runnable": true
+    },
+    {
+      "id": "model/summarize",
+      "version": "1.0.0",
+      "params": {
+        "max-words": {
+          "max": 300,
+          "min": 10,
+          "required": false,
+          "type": "int"
+        }
+      },
+      "runtime-params": {},
+      "inputs": {
+        "text": "text"
+      },
+      "outputs": {
+        "summary": "text"
+      },
+      "permissions": [
+        "network"
+      ],
+      "side-effect": "none",
+      "data-class": "public",
+      "egress": true,
+      "host-requirement": "model",
+      "runnable": true
+    },
+    {
+      "id": "model/extract",
+      "version": "1.0.0",
+      "params": {
+        "fields": {
+          "required": true,
+          "type": "field-list"
+        }
+      },
+      "runtime-params": {},
+      "inputs": {
+        "text": "text"
+      },
+      "outputs": {
+        "fields": "text"
+      },
+      "permissions": [
+        "network"
+      ],
+      "side-effect": "none",
+      "data-class": "public",
+      "egress": true,
+      "host-requirement": "model",
+      "runnable": true
+    }
+  ],
+  "workflows": [
+    {
+      "name": "summarize-note",
+      "description": "Summarise notes.txt from the work folder",
+      "primitives": [
+        "work-fs/read",
+        "text/summary"
+      ],
+      "sha256": "3a4ed8769c00b3f3d7685f58e0d1a04dbca82ccbc4f44964b2df1abe9469806f"
+    },
+    {
+      "name": "fetch-and-store",
+      "description": "Fetch the example audio file and store it in the shared folder",
+      "primitives": [
+        "media/fetch",
+        "media/store"
+      ],
+      "sha256": "f98951ec2e3baf1ba0b3d1c94fbc576901da9b4bbc5085118c5a9149c93b9192"
+    }
+  ]
+}
