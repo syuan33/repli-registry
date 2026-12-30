@@ -1,0 +1,1 @@
+{"name":"ci-probe","description":"Summarise notes.txt from the work folder","nodes":[{"id":"read","primitive":"work-fs/read","params":{"path":"notes.txt"}},{"id":"sum","primitive":"text/summary","params":{"max-lines":5}}],"edges":[{"from":"read.content","to":"sum.text"}]}
