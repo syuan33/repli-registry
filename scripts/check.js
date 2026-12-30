@@ -174,7 +174,7 @@ function loadSnapshot(snapshotPath) {
 
 // ---------------------------------------------------------------- literal scan
 const MAX_LITERAL = 4096; // longer literals are refused unscanned, so no pattern ever runs on a large input
-const INVISIBLE_RE = /[\p{Cf}­︀-️\u0000-\u001F\u007F-\u009F]/gu;
+const INVISIBLE_RE = /[\p{Cf}\u00AD\uFE00-\uFE0F\u0000-\u001F\u007F-\u009F]/gu;
 const strip = (s) => s.replace(INVISIBLE_RE, '');
 function pctDecode(s) {
   for (let n = 0; n < 3; n++) {
@@ -189,7 +189,7 @@ function pctDecode(s) {
 // what a URL parser would see: invisible and control characters gone, compatibility forms folded, full UTF-8
 // percent sequences decoded, every dot-like character a dot
 function norm(s) {
-  return strip(pctDecode(strip(s).normalize('NFKC'))).normalize('NFKC').replace(/[。．｡․﹒]/g, '.');
+  return strip(pctDecode(strip(s).normalize('NFKC'))).normalize('NFKC').replace(/[\u3002\uFF0E\uFF61\u2024\uFE52]/g, '.');
 }
 
 const SECRET_RES = [
