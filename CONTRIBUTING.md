@@ -59,9 +59,9 @@ it and still show a green check. A green check is not approval.
 
 A maintainer must look at the changed file list of every PR, and must review any PR that touches `.github`, the
 checker `scripts/check.js` or `snapshot/` before anything else. CODEOWNERS lists those paths. Required-check
+branch protection is the owner's setting.
 
 The separate test job runs `node --test` on the pull request's own code with a read-only token and no secrets, so a green test job is not approval either.
-branch protection is the owner's setting.
 
 ## Keep your branch up to date
 
