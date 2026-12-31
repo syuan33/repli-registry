@@ -61,6 +61,8 @@ A maintainer must look at the changed file list of every PR, and must review any
 checker `scripts/check.js` or `snapshot/` before anything else. CODEOWNERS lists those paths. Required-check
 branch protection is the owner's setting.
 
+The separate test job runs `node --test` on the pull request's own code with a read-only token and no secrets, so a green test job is not approval either.
+
 ## Keep your branch up to date
 
 The list of changed files is the difference between the base commit of the pull request and its head. A branch that is behind main shows main's newer changes as if it had made them, and the check then refuses it. Update the branch (rebase it or merge main into it) and push again.

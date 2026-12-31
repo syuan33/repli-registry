@@ -1,0 +1,27 @@
+# Unit tests (node --test) for the registry checker.
+#
+# This runs the pull request's own code (its tests and scripts) with a read-only token and no secrets.
+# A green test job is not approval: a maintainer still reviews the changed file list.
+# pull_request_target is deliberately not used.
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Run the tests
+        run: node --test

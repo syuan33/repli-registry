@@ -21,10 +21,10 @@ const joined = (t) => t.replace(/\\\n\s*/g, ' ');
 const stepWith = (re) => steps().filter((s) => re.test(s));
 const pathOf = (s) => (s.match(/^\s*path:\s*["']?([\w./-]+)["']?\s*$/m) || [])[1];
 
-test('exactly one workflow file exists, and it triggers on pull_request only', () => {
+test('the check workflow triggers on pull_request only (a second file, test.yml, holds the test job)', () => {
   const dir = path.join(h.REPO, '.github', 'workflows');
   assert.ok(fs.existsSync(dir));
-  assert.deepEqual(fs.readdirSync(dir), ['check.yml']);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['check.yml', 'test.yml']);
   const t = text();
   assert.match(t, /^on:\s*\n\s+pull_request:/m);
   assert.doesNotMatch(t, /pull_request_target|workflow_run|workflow_dispatch|\bpush:|schedule:|issue_comment/);
