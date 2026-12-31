@@ -22,7 +22,7 @@ test('triggers on pull_request and on push to main only', () => {
 
 test('has one job named test, which runs node --test', () => {
   const t = text();
-  assert.deepEqual([...t.matchAll(/^  ([\w-]+):\s*$/gm)].map((m) => m[1]), ['test']);
+  assert.deepEqual([...t.slice(t.search(/^jobs:/m)).matchAll(/^  ([\w-]+):\s*$/gm)].map((m) => m[1]), ['test']);
   assert.match(t, /^\s*(-\s+)?run:\s*node --test\s*$/m);
 });
 
